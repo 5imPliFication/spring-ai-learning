@@ -147,3 +147,80 @@
     animation: none;
   }
 }
+
+/* ---- Sign-in page motion ---- */
+.replay-in {
+  animation: replay-in 260ms ease-out both;
+}
+@keyframes replay-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.auth-enter {
+  animation: replay-in 420ms ease-out both;
+}
+
+.auth-swap {
+  animation: auth-swap 260ms ease-out both;
+}
+@keyframes auth-swap {
+  from { opacity: 0; transform: translateX(-6px); }
+}
+
+.auth-shake {
+  animation: auth-shake 360ms ease-in-out;
+}
+@keyframes auth-shake {
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+
+/* A slow azure/glacier glow drifting behind the example chat: the one ambient motion on the page. */
+.auth-orbit {
+  position: absolute;
+  width: 640px;
+  height: 640px;
+  right: -260px;
+  top: -200px;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgb(58 123 224 / 0.22), transparent 70%),
+              radial-gradient(closest-side at 30% 70%, rgb(88 179 164 / 0.16), transparent 70%);
+  filter: blur(8px);
+  animation: auth-orbit 18s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes auth-orbit {
+  to { transform: translate(-180px, 260px) scale(1.15); }
+}
+
+/* ---- Landing page ---- */
+/* One orchestrated entrance: the headline rises line by line, then the underline draws itself. */
+.landing-rise {
+  animation: landing-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(0.45em); }
+}
+
+.landing-underline path {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: landing-draw 700ms 650ms ease-out forwards;
+}
+@keyframes landing-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.landing-marquee {
+  animation: landing-marquee 40s linear infinite;
+}
+@keyframes landing-marquee {
+  to { transform: translateX(-50%); }
+}
+
+.landing-sticker {
+  transition: transform 300ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.landing-card:hover .landing-sticker {
+  transform: rotate(-6deg) scale(1.12);
+}
