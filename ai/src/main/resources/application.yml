@@ -101,6 +101,10 @@ app:
       threads: 4
       queue-capacity: 50
 
+  presence:
+    # Wait this long after a user's last session closes before announcing them offline (reloads, blips).
+    offline-grace: 15s
+
   notification:
     ttl-days: 56
     cleanup-cron: "0 15 3 * * *"

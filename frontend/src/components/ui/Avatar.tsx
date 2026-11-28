@@ -4,7 +4,9 @@ interface AvatarProps {
   name?: string;
   src?: string | null;
   isAi?: boolean;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'xxs' | 'xs' | 'sm' | 'md' | 'lg';
+  /** Shows a presence dot when set: green for online, nothing extra for offline. */
+  online?: boolean;
 }
 
 const colorPairs = [
@@ -24,8 +26,25 @@ function getColorClass(name: string) {
   return colorPairs[index];
 }
 
-export const Avatar: React.FC<AvatarProps> = ({ name = '?', src, isAi = false, size = 'md' }) => {
+export const Avatar: React.FC<AvatarProps> = ({ online, ...props }) => {
+  const avatar = <AvatarImage {...props} />;
+  if (!online) return avatar;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {avatar}
+      <span
+        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-900"
+        role="img"
+        aria-label="Online"
+        title="Online"
+      />
+    </span>
+  );
+};
+
+const AvatarImage: React.FC<Omit<AvatarProps, 'online'>> = ({ name = '?', src, isAi = false, size = 'md' }) => {
   const sizeClasses = {
+    xxs: 'w-4 h-4 text-[8px]',
     xs: 'w-6 h-6 text-[10px]',
     sm: 'w-7 h-7 text-xs',
     md: 'w-9 h-9 text-sm',

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import type { Room, User, Friend, NotificationMode } from '../../types';
 import { friendApi } from '../../services/api';
 import { Avatar } from '../ui/Avatar';
+import { presenceLabel, seedPresence, usePresence } from '../../services/presence';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { FriendContextMenu } from '../friends/FriendContextMenu';
 import {
@@ -128,6 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const loadFriendsPreview = async () => {
     try {
       const data = await friendApi.getFriends();
+      seedPresence(data.map((f) => ({ userId: f.friendId, online: f.online, lastSeenAt: f.lastSeenAt })));
       setFriendsList(data);
     } catch (err) {
       console.error('Failed to load sidebar friends preview:', err);
@@ -261,7 +263,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title={`Message ${f.friendDisplayName}`}
                   className="w-full flex items-center gap-2 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800/60 transition-colors disabled:opacity-60 disabled:cursor-wait text-left"
                 >
-                  <Avatar name={f.friendDisplayName} src={f.friendAvatarUrl} size="sm" />
+                  <FriendAvatar friend={f} />
                   <span className="text-xs font-medium text-slate-200 truncate flex-1">
                     {f.friendDisplayName}
                   </span>
@@ -393,5 +395,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
     </aside>
+  );
+};
+
+
+/** A friend's avatar with a live presence dot. */
+const FriendAvatar: React.FC<{ friend: Friend }> = ({ friend }) => {
+  const presence = usePresence(friend.friendId);
+  return (
+    <span title={presenceLabel(presence) ?? undefined} className="inline-flex shrink-0">
+      <Avatar name={friend.friendDisplayName} src={friend.friendAvatarUrl} size="sm" online={presence?.online} />
+    </span>
   );
 };

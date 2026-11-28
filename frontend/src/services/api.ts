@@ -16,6 +16,7 @@ import type {
   PresignedUploadRequest,
   PresignedUploadResponse,
   CalendarActionCard,
+  ReadState,
 } from '../types';
 import { API_BASE_URL } from './config';
 import { authHttp, ensureFreshAccessToken, getAccessToken, refreshSession, setSession } from './session';
@@ -227,6 +228,11 @@ export const roomApi = {
     const res = await apiClient.get<Message[]>(`/rooms/${roomId}/messages`, {
       params: { before: opts.before, limit: opts.limit },
     });
+    return res.data;
+  },
+
+  getReadState: async (roomId: string): Promise<ReadState[]> => {
+    const res = await apiClient.get<ReadState[]>(`/rooms/${roomId}/read-state`);
     return res.data;
   },
 

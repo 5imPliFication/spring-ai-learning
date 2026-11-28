@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import type { Room, User, RoomMember, NotificationMode } from '../../types';
 import { roomApi } from '../../services/api';
 import { Avatar } from '../ui/Avatar';
+import { presenceLabel, seedPresence, usePresence } from '../../services/presence';
 import { UserProfileCard } from '../profile/UserProfileCard';
 import {
   X, Trash2, Settings, UserMinus, AlertTriangle, Pencil, Lock, Users, KeyRound, Unlock,
@@ -75,6 +76,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
     setIsMembersLoading(true);
     try {
       const data = await roomApi.getMembers(room.id);
+      seedPresence(data);
       setMembers(data);
     } catch (err: any) {
       setErrorMsg(err.response?.data?.message || 'Failed to load members');
@@ -496,7 +498,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                           className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80"
                         >
                           <div className="flex items-center gap-2.5 min-w-0 cursor-pointer" onClick={() => setViewingUserId(m.userId)}>
-                            <Avatar name={m.displayName} src={m.avatarUrl} size="sm" />
+                            <MemberAvatar member={m} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-semibold text-white truncate hover:underline">{m.displayName}</span>
@@ -511,7 +513,9 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[10px] text-slate-400 font-mono truncate">@{m.username}</span>
+                              <span className="text-[10px] text-slate-400 font-mono truncate">
+                                @{m.username} <MemberStatus userId={m.userId} />
+                              </span>
                             </div>
                           </div>
                           {canKick && (
@@ -565,4 +569,15 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
       )}
     </div>
   );
+};
+
+
+const MemberAvatar: React.FC<{ member: RoomMember }> = ({ member }) => {
+  const presence = usePresence(member.userId);
+  return <Avatar name={member.displayName} src={member.avatarUrl} size="sm" online={presence?.online} />;
+};
+
+const MemberStatus: React.FC<{ userId: string }> = ({ userId }) => {
+  const label = presenceLabel(usePresence(userId));
+  return label ? <span className="font-sans text-slate-500">· {label}</span> : null;
 };

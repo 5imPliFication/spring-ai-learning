@@ -64,6 +64,12 @@ public class RoomController {
         return ResponseEntity.ok(roomService.getMessages(roomId, user, before, limit));
     }
 
+    @GetMapping("/{roomId}/read-state")
+    public ResponseEntity<List<com.example.ai.dto.ReadReceipt>> getReadState(@PathVariable String roomId,
+                                                                             @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(roomService.getReadState(roomId, user));
+    }
+
     @GetMapping("/{roomId}/members")
     public ResponseEntity<List<RoomMemberResponse>> getMembers(@PathVariable String roomId,
                                                                @AuthenticationPrincipal User user) {

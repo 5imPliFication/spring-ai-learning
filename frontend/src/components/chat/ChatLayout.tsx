@@ -21,8 +21,10 @@ import { ErrorPage } from '../common/ErrorPage';
 import { MessageSquare, Sparkles } from 'lucide-react';
 import {
   chatReducer, initialChatState, toastForEvent, type ChatState,
-  HISTORY_PAGE_SIZE, oldestLoadedId, prependHistory, withInitialHistory,
+  HISTORY_PAGE_SIZE, oldestLoadedId, prependHistory, withInitialHistory, withReadState,
 } from './chatEvents';
+import { createReadReporter } from './readReporter';
+import { applyPresenceEvent, seedPresence, type PresenceEventPayload } from '../../services/presence';
 import { Toast, type ToastData } from '../common/Toast';
 
 export const ChatLayout: React.FC = () => {
@@ -35,7 +37,7 @@ export const ChatLayout: React.FC = () => {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   // Messages, AI typing and mention highlights all change together on WebSocket events (see chatReducer).
   const [chat, setChat] = useState<ChatState>(() => initialChatState(user?.id));
-  const { messages, isAiTyping, mentionedMessageIds, hasMoreHistory } = chat;
+  const { messages, isAiTyping, mentionedMessageIds, hasMoreHistory, readState } = chat;
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const loadingOlderRef = useRef(false);
   const activeRoomIdRef = useRef<string | null>(null);
@@ -126,7 +128,12 @@ export const ChatLayout: React.FC = () => {
   }, [fetchJoinedRooms, roomId, navigate]);
 
   useEffect(() => {
-    friendApi.getFriends().then(setFriendsList).catch(() => {});
+    friendApi.getFriends()
+      .then((list) => {
+        seedPresence(list.map((f) => ({ userId: f.friendId, online: f.online, lastSeenAt: f.lastSeenAt })));
+        setFriendsList(list);
+      })
+      .catch(() => {});
   }, [friendsRefreshKey]);
 
   const handleFriendUnfriended = useCallback((friendId: string) => {
@@ -138,7 +145,30 @@ export const ChatLayout: React.FC = () => {
     return wsService.subscribeToUserNotices((notice) => showToast(notice.message));
   }, [currentUser?.id, showToast]);
 
+  // Friends' presence (room members' presence arrives on the room topic below).
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    return wsService.subscribeToPresence(applyPresenceEvent);
+  }, [currentUser?.id]);
+
+  // Read receipts for the open room, throttled; recreated per room so positions don't carry over.
+  const readReporterRef = useRef<ReturnType<typeof createReadReporter> | null>(null);
+  useEffect(() => {
+    if (!activeRoomId) return;
+    const reporter = createReadReporter((messageId) => wsService.sendRead(activeRoomId, messageId));
+    readReporterRef.current = reporter;
+    return () => {
+      reporter.dispose();
+      if (readReporterRef.current === reporter) readReporterRef.current = null;
+    };
+  }, [activeRoomId]);
+  const handleReadUpTo = useCallback((messageId: number) => readReporterRef.current?.report(messageId), []);
+
   const handleIncomingWebSocketMessage = useCallback((payload: ChatMessagePayload) => {
+    if (payload.type === 'PRESENCE') {
+      applyPresenceEvent(payload as unknown as PresenceEventPayload);
+      return;
+    }
     setChat((c) => chatReducer(c, payload));
     const toastMessage = toastForEvent(payload);
     if (toastMessage) showToast(toastMessage);
@@ -167,8 +197,15 @@ export const ChatLayout: React.FC = () => {
         console.error('Failed to mark room read:', err)
       );
 
+      roomApi.getReadState(roomId)
+        .then((state) => {
+          if (activeRoomIdRef.current === roomId) setChat((c) => withReadState(c, state));
+        })
+        .catch((err) => console.error('Failed to load read receipts:', err));
+
       try {
         const members = await roomApi.getMembers(roomId);
+        seedPresence(members);
         setRoomMembers(members);
       } catch (err) {
         console.error('Failed to load room members:', err);
@@ -373,6 +410,9 @@ export const ChatLayout: React.FC = () => {
           <>
             <ChatHeader
               room={activeRoom}
+              dmPeerId={activeRoom.type === 'DIRECT'
+                ? roomMembers.find((m) => m.userId !== currentUser.id)?.userId
+                : undefined}
               isAiTyping={isAiTyping}
               onToggleSidebar={() => setIsMobileSidebarOpen(true)}
               onOpenSettings={() => setIsSettingsModalOpen(true)}
@@ -388,6 +428,9 @@ export const ChatLayout: React.FC = () => {
               hasMoreHistory={hasMoreHistory}
               isLoadingOlder={isLoadingOlder}
               onLoadOlder={loadOlderMessages}
+              readState={readState}
+              isDirect={activeRoom.type === 'DIRECT'}
+              onReadUpTo={handleReadUpTo}
               onReply={setReplyingTo}
               onDelete={handleDeleteMessage}
               friends={friendsList}

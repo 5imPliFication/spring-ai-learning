@@ -133,3 +133,37 @@ describe('MessageFeed history paging', () => {
     expect(scrollSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('MessageFeed read receipts', () => {
+  const m = (id: number, senderId: string): Message => ({
+    id, senderId, senderName: senderId, content: `text ${id}`, messageType: 'TEXT',
+    createdAt: new Date(Date.UTC(2026, 10, 24, 10, id)).toISOString(),
+  });
+  const members = [
+    { userId: 'me', username: 'me', displayName: 'Me', role: 'OWNER' as const, joinedAt: '' },
+    { userId: 'bob', username: 'bob', displayName: 'Bob', role: 'MEMBER' as const, joinedAt: '' },
+  ];
+
+  it('shows who has seen a message, and "Seen" under my message in a DM', () => {
+    render(<MessageFeed messages={[m(1, 'bob'), m(2, 'me')]} currentUserId="me" isAiTyping={false}
+      members={members} readState={{ bob: 2 }} isDirect />);
+    expect(screen.getByLabelText('Seen by Bob')).toBeTruthy();
+    expect(screen.getByText('Seen')).toBeTruthy();
+  });
+
+  it('reports the newest message as read while at the bottom of a focused tab', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const onReadUpTo = vi.fn();
+    render(<MessageFeed messages={[m(1, 'bob'), m(7, 'bob')]} currentUserId="me" isAiTyping={false}
+      members={members} readState={{}} onReadUpTo={onReadUpTo} />);
+    expect(onReadUpTo).toHaveBeenCalledWith(7);
+  });
+
+  it('does not report while the tab is in the background', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const onReadUpTo = vi.fn();
+    render(<MessageFeed messages={[m(1, 'bob')]} currentUserId="me" isAiTyping={false}
+      members={members} readState={{}} onReadUpTo={onReadUpTo} />);
+    expect(onReadUpTo).not.toHaveBeenCalled();
+  });
+});

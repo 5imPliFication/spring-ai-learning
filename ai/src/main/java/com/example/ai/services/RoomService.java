@@ -38,6 +38,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RoomService {
 
+    private final PresenceService presenceService;
+    private final ReadReceiptService readReceiptService;
+
     private final RoomRepository roomRepository;
     private final RoomMemberRepository roomMemberRepository;
     private final RoomMessageRepository roomMessageRepository;
@@ -180,6 +183,12 @@ public class RoomService {
                     deleted
             );
         }).toList();
+    }
+
+    /** Read receipts snapshot for a room the user can access. */
+    public List<com.example.ai.dto.ReadReceipt> getReadState(String roomId, User user) {
+        requireRoomAccess(roomId, user, "Only room members can see read receipts");
+        return readReceiptService.readState(roomId);
     }
 
     public void joinRoom(String roomId, String userId, String password) {
@@ -326,7 +335,9 @@ public class RoomService {
                     u != null ? u.getDisplayName() : "Unknown",
                     u != null ? u.getAvatarUrl() : null,
                     m.getRole(),
-                    m.getJoinedAt()
+                    m.getJoinedAt(),
+                    AzuraReplyService.AI_SENDER_ID.equals(m.getUserId()) || presenceService.isOnline(m.getUserId()),
+                    u != null ? u.getLastActiveAt() : null
             );
         }).toList();
     }

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Message, RoomMember, Friend } from '../../types';
 import { MessageItem } from './MessageItem';
+import { seenByMessage } from './chatEvents';
 import { Avatar } from '../ui/Avatar';
 import { Loader2, MessageSquare, Sparkles } from 'lucide-react';
 
@@ -18,6 +19,12 @@ interface MessageFeedProps {
   hasMoreHistory?: boolean;
   isLoadingOlder?: boolean;
   onLoadOlder?: () => void;
+  /** Read receipts: member id to newest seen message id. */
+  readState?: Record<string, number>;
+  /** DMs say "Seen" under your message instead of showing one avatar. */
+  isDirect?: boolean;
+  /** Called with the newest message id while the reader is at the bottom of a visible, focused tab. */
+  onReadUpTo?: (messageId: number) => void;
   onReply?: (message: Message) => void;
   onDelete?: (messageId: number) => void;
   friends?: Friend[];
@@ -60,6 +67,9 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
   hasMoreHistory = false,
   isLoadingOlder = false,
   onLoadOlder,
+  readState,
+  isDirect = false,
+  onReadUpTo,
   onReply,
   onDelete,
   friends = [],
@@ -70,6 +80,11 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
 
   const grouped = useMemo(() => groupMessages(messages), [messages]);
   const memberUsernames = useMemo(() => members.map((m) => m.username), [members]);
+  const seenBy = useMemo(
+    () => (readState ? seenByMessage(messages, readState, currentUserId) : new Map<number, string[]>()),
+    [messages, readState, currentUserId],
+  );
+  const membersById = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
 
   // Follow new messages only while the reader is at (or near) the bottom, so scrolling up to read
   // history isn't yanked back down by every streamed update.
@@ -82,11 +97,37 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
     if (el.scrollTop < LOAD_OLDER_THRESHOLD_PX) onLoadOlder();
   };
 
+  /** Reading = looking at the bottom of the feed in a visible, focused tab. */
+  const reportReadIfAtBottom = () => {
+    if (!onReadUpTo || !stickToBottomRef.current) return;
+    if (typeof document !== 'undefined' && (document.visibilityState !== 'visible' || !document.hasFocus())) return;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].id > 0) {
+        onReadUpTo(messages[i].id);
+        return;
+      }
+    }
+  };
+  const reportReadRef = useRef(reportReadIfAtBottom);
+  reportReadRef.current = reportReadIfAtBottom;
+
+  // Coming back to the tab counts as reading what arrived meanwhile.
+  useEffect(() => {
+    const onVisible = () => reportReadRef.current();
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   const handleScroll = () => {
     const el = containerRef.current;
     if (!el) return;
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
     maybeLoadOlder();
+    reportReadIfAtBottom();
   };
 
   // When older messages are prepended, keep what the reader was looking at in place:
@@ -128,6 +169,7 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
     // Smooth scrolling on every ~75ms stream update stutters; jump instead while a reply is streaming.
     bottomRef.current?.scrollIntoView({ behavior: last?.streaming ? 'auto' : 'smooth' });
     stickToBottomRef.current = true;
+    reportReadRef.current();
   }, [messages, isAiTyping, currentUserId]);
 
   // A first page that doesn't fill the screen can't be scrolled, so fetch more until it does (or history ends).
@@ -170,9 +212,10 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
           msg.senderId === currentUserId ||
           (roomOwnerId && roomOwnerId === currentUserId) ||
           currentUserRole === 'ADMIN';
+        const readers = seenBy.get(msg.id);
         return (
+          <React.Fragment key={msg.streamId ?? msg.id ?? i}>
           <MessageItem
-            key={msg.streamId ?? msg.id ?? i}
             message={msg}
             isSelf={msg.senderId === currentUserId}
             isFirstInGroup={msg.isFirstInGroup}
@@ -187,6 +230,13 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
             onViewProfile={onViewProfile}
             onUnfriend={onUnfriend}
           />
+          {readers && (
+            <SeenBy
+              readers={readers.map((id) => membersById.get(id)).filter((m): m is RoomMember => !!m)}
+              label={isDirect && msg.senderId === currentUserId ? 'Seen' : undefined}
+            />
+          )}
+          </React.Fragment>
         );
       })}
 
@@ -213,6 +263,29 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
       )}
 
       <div ref={bottomRef} />
+    </div>
+  );
+};
+
+const MAX_SEEN_AVATARS = 5;
+
+/** Small avatars of the members whose newest seen message is this one. */
+const SeenBy: React.FC<{ readers: RoomMember[]; label?: string }> = ({ readers, label }) => {
+  if (readers.length === 0) return null;
+  const shown = readers.slice(0, MAX_SEEN_AVATARS);
+  const extra = readers.length - shown.length;
+  const names = readers.map((r) => r.displayName).join(', ');
+  return (
+    <div className="flex justify-end items-center gap-1 -mt-1 mb-2 pr-1" title={`Seen by ${names}`} aria-label={`Seen by ${names}`}>
+      {label && <span className="text-[10px] text-slate-500 mr-1">{label}</span>}
+      <div className="flex -space-x-1">
+        {shown.map((r) => (
+          <span key={r.userId} className="rounded-full ring-1 ring-slate-950">
+            <Avatar name={r.displayName} src={r.avatarUrl} size="xxs" />
+          </span>
+        ))}
+      </div>
+      {extra > 0 && <span className="text-[10px] text-slate-500 ml-1">+{extra}</span>}
     </div>
   );
 };

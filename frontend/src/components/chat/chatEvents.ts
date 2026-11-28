@@ -1,4 +1,4 @@
-import type { ChatMessagePayload, Message } from '../../types';
+import type { ChatMessagePayload, Message, ReadState } from '../../types';
 
 /**
  * Pure helpers for applying room WebSocket events to chat state.
@@ -148,6 +148,8 @@ export interface ChatState {
   currentUserId?: string;
   /** Whether older history exists on the server beyond what's loaded. */
   hasMoreHistory: boolean;
+  /** Read receipts: each member's newest seen message id in this room. */
+  readState: Record<string, number>;
 }
 
 export const initialChatState = (currentUserId?: string): ChatState => ({
@@ -156,6 +158,7 @@ export const initialChatState = (currentUserId?: string): ChatState => ({
   mentionedMessageIds: new Set(),
   currentUserId,
   hasMoreHistory: false,
+  readState: {},
 });
 
 /** Messages per history page; must match what the client requests. */
@@ -185,7 +188,55 @@ export function prependHistory(state: ChatState, page: Message[], pageSize = HIS
 
 /** State for a freshly opened room's newest page. */
 export function withInitialHistory(state: ChatState, page: Message[], pageSize = HISTORY_PAGE_SIZE): ChatState {
-  return { ...state, messages: page, mentionedMessageIds: new Set(), hasMoreHistory: page.length >= pageSize };
+  return {
+    ...state, messages: page, mentionedMessageIds: new Set(), hasMoreHistory: page.length >= pageSize, readState: {},
+  };
+}
+
+/** Merges a read-state snapshot; positions only move forward, so a live READ that beat the snapshot survives. */
+export function withReadState(state: ChatState, entries: ReadState[]): ChatState {
+  let readState = state.readState;
+  for (const e of entries) readState = advanceRead(readState, e.userId, e.lastReadMessageId);
+  return readState === state.readState ? state : { ...state, readState };
+}
+
+function advanceRead(readState: Record<string, number>, userId: string | undefined, messageId: number | undefined) {
+  if (!userId || messageId == null || (readState[userId] ?? 0) >= messageId) return readState;
+  return { ...readState, [userId]: messageId };
+}
+
+/**
+ * Which readers to show under which message: each other member appears once, under the newest loaded message
+ * they've seen. Sending a message implies having read everything before it, so that counts too.
+ * Returns message id to reader ids, in the order readers reached that point.
+ */
+export function seenByMessage(
+  messages: Message[],
+  readState: Record<string, number>,
+  currentUserId: string | undefined,
+): Map<number, string[]> {
+  const effective = new Map<string, number>(Object.entries(readState));
+  for (const m of messages) {
+    if (m.id > 0 && m.senderId !== AI_SENDER_ID && m.id > (effective.get(m.senderId) ?? 0)) {
+      effective.set(m.senderId, m.id);
+    }
+  }
+  const realIds = messages.filter((m) => m.id > 0).map((m) => m.id);
+  const result = new Map<number, string[]>();
+  effective.forEach((readUpTo, userId) => {
+    if (userId === currentUserId || userId === AI_SENDER_ID) return;
+    // The newest loaded message at or before their position (realIds is ascending).
+    let at: number | undefined;
+    for (let i = realIds.length - 1; i >= 0; i--) {
+      if (realIds[i] <= readUpTo) {
+        at = realIds[i];
+        break;
+      }
+    }
+    if (at == null) return; // their position is older than anything loaded
+    result.set(at, [...(result.get(at) ?? []), userId]);
+  });
+  return result;
 }
 
 /**
@@ -199,12 +250,15 @@ export function chatReducer(state: ChatState, payload: ChatMessagePayload): Chat
   const mentionedMessageIds = mentionedId != null && !state.mentionedMessageIds.has(mentionedId)
     ? new Set(state.mentionedMessageIds).add(mentionedId)
     : state.mentionedMessageIds;
+  const readState = payload.type === 'READ'
+    ? advanceRead(state.readState, payload.userId, payload.lastReadMessageId)
+    : state.readState;
 
   if (messages === state.messages && isAiTyping === state.isAiTyping
-      && mentionedMessageIds === state.mentionedMessageIds) {
+      && mentionedMessageIds === state.mentionedMessageIds && readState === state.readState) {
     return state;
   }
-  return { ...state, messages, isAiTyping, mentionedMessageIds };
+  return { ...state, messages, isAiTyping, mentionedMessageIds, readState };
 }
 
 /** Toast text for room events everyone should hear about, or null. */

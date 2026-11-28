@@ -4,6 +4,7 @@ import SockJS from 'sockjs-client';
 import type { ChatMessagePayload, AppNotification, UserNotice } from '../types';
 import { API_BASE_URL } from './config';
 import { ensureFreshAccessToken } from './session';
+import type { PresenceEventPayload } from './presence';
 
 export class WebSocketService {
   private client: Client | null = null;
@@ -130,6 +131,25 @@ export class WebSocketService {
       }
     });
     return () => this.unsubscribeTopic(topic);
+  }
+
+  /** Friends' presence changes, sent only to this user. */
+  public subscribeToPresence(onPresence: (event: PresenceEventPayload) => void): () => void {
+    const topic = '/user/queue/presence';
+    this.subscribe(topic, (frame) => {
+      try {
+        onPresence(JSON.parse(frame.body) as PresenceEventPayload);
+      } catch (err) {
+        console.error('[WebSocket] Error parsing presence payload:', err);
+      }
+    });
+    return () => this.unsubscribeTopic(topic);
+  }
+
+  /** Read receipt: "I've seen everything up to this message". Dropped silently while disconnected. */
+  public sendRead(roomId: string, messageId: number): void {
+    if (!this.client || !this.isConnected) return;
+    this.client.publish({ destination: `/app/read/${roomId}`, body: JSON.stringify({ messageId }) });
   }
 
   private unsubscribeTopic(topic: string): void {

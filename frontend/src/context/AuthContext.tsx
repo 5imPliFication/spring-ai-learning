@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import type { User, AuthResponse } from '../types';
 import { authApi, userApi } from '../services/api';
 import { wsService } from '../services/websocket';
+import { resetPresence } from '../services/presence';
 import {
   broadcastLogout,
   clearLegacyStorage,
@@ -44,6 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSession(null);
     setUser(null);
     wsService.disconnect();
+    resetPresence();
   }, []);
 
   const startSession = useCallback((res: AuthResponse) => {

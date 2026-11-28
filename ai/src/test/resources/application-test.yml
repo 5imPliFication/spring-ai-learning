@@ -13,6 +13,8 @@ spring:
         enabled: false
 
 app:
+  presence:
+    offline-grace: 300ms
   jwt:
     secret: test-secret-that-is-long-enough-for-hs256-signing
   frontend:

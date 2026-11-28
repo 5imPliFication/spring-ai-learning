@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatMessagePayload, Message } from '../../types';
 import {
   chatReducer, initialChatState, mentionedMessageId, oldestLoadedId, prependHistory, reduceAiTyping, reduceMessages,
-  streamTempId, toastForEvent, withInitialHistory,
+  seenByMessage, streamTempId, toastForEvent, withInitialHistory, withReadState,
 } from './chatEvents';
 
 const payload = (over: Partial<ChatMessagePayload>): ChatMessagePayload => ({
@@ -251,5 +251,47 @@ describe('history paging', () => {
   it('prefers the server reply preview, so replies to unloaded messages still show it', () => {
     const next = reduceMessages([], payload({ messageId: 9, replyToId: 1, replyToSenderName: 'Bob', replyToContent: 'old text' }));
     expect(next[0]).toMatchObject({ replyToSenderName: 'Bob', replyToContent: 'old text' });
+  });
+});
+
+describe('read receipts', () => {
+  const msgs = [
+    message({ id: 1, senderId: 'me' }),
+    message({ id: 2, senderId: 'bob' }),
+    message({ id: 3, senderId: 'me' }),
+    message({ id: -5, senderId: 'ai-bot', streaming: true }),
+  ];
+
+  it('shows each reader once, under the newest loaded message they have seen', () => {
+    const seen = seenByMessage(msgs, { carol: 3, dave: 1 }, 'me');
+    expect(seen.get(3)).toEqual(['carol']);
+    expect(seen.get(1)).toEqual(['dave']);
+  });
+
+  it('counts sending a message as having read up to it, and never shows me or the AI', () => {
+    const seen = seenByMessage(msgs, { me: 3, 'ai-bot': 3 }, 'me');
+    expect(seen.get(2)).toEqual(['bob']);
+    expect([...seen.values()].flat()).not.toContain('me');
+    expect([...seen.values()].flat()).not.toContain('ai-bot');
+  });
+
+  it('places a position between loaded messages on the last one before it, and skips older-than-loaded', () => {
+    const seen = seenByMessage([message({ id: 10 }), message({ id: 20 })], { carol: 15, dave: 5 }, 'me');
+    expect(seen.get(10)).toEqual(expect.arrayContaining(['carol']));
+    expect([...seen.values()].flat()).not.toContain('dave');
+  });
+
+  it('applies READ events forward only', () => {
+    let state = initialChatState('me');
+    state = chatReducer(state, payload({ type: 'READ', userId: 'bob', lastReadMessageId: 5 }));
+    expect(state.readState).toEqual({ bob: 5 });
+    const same = chatReducer(state, payload({ type: 'READ', userId: 'bob', lastReadMessageId: 3 }));
+    expect(same).toBe(state);
+  });
+
+  it('merges a snapshot without moving anyone backwards', () => {
+    let state = chatReducer(initialChatState('me'), payload({ type: 'READ', userId: 'bob', lastReadMessageId: 9 }));
+    state = withReadState(state, [{ userId: 'bob', lastReadMessageId: 4 }, { userId: 'carol', lastReadMessageId: 2 }]);
+    expect(state.readState).toEqual({ bob: 9, carol: 2 });
   });
 });

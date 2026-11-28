@@ -1,9 +1,12 @@
 import React from 'react';
 import { Hash, Sparkles, Menu, Settings, Lock, EyeOff } from 'lucide-react';
 import type { Room } from '../../types';
+import { presenceLabel, usePresence } from '../../services/presence';
 
 interface ChatHeaderProps {
   room: Room | null;
+  /** In a DM, the other person: their online status replaces the generic subtitle. */
+  dmPeerId?: string;
   isAiTyping: boolean;
   onToggleSidebar?: () => void;
   onOpenSettings?: () => void;
@@ -11,11 +14,14 @@ interface ChatHeaderProps {
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
   room,
+  dmPeerId,
   isAiTyping,
   onToggleSidebar,
   onOpenSettings,
 }) => {
+  const peer = usePresence(dmPeerId);
   if (!room) return null;
+  const peerStatus = room.type === 'DIRECT' ? presenceLabel(peer) : null;
 
   return (
     <header className="h-16 border-b border-slate-800 bg-slate-900/60 backdrop-blur-md px-6 flex items-center justify-between flex-shrink-0 z-10">
@@ -47,8 +53,17 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             )}
           </h2>
           <span className="text-xs text-slate-400 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            {room.type === 'DIRECT' ? '1-on-1 Direct Message' : 'Group Room'}
+            {peerStatus ? (
+              <>
+                <span className={`w-1.5 h-1.5 rounded-full ${peer?.online ? 'bg-emerald-500' : 'bg-slate-600'}`} />
+                {peerStatus}
+              </>
+            ) : (
+              <>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {room.type === 'DIRECT' ? '1-on-1 Direct Message' : 'Group Room'}
+              </>
+            )}
           </span>
         </div>
       </div>
