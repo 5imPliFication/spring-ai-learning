@@ -6,6 +6,7 @@ import com.example.ai.entity.Room;
 import com.example.ai.entity.RoomMember;
 import com.example.ai.entity.RoomMessage;
 import com.example.ai.entity.User;
+import com.example.ai.memory.RoomMemoryService;
 import com.example.ai.repository.RoomMemberRepository;
 import com.example.ai.repository.RoomMessageRepository;
 import com.example.ai.repository.RoomRepository;
@@ -40,6 +41,7 @@ public class ChatWebSocketController {
     private final RoomPresenceTracker roomPresenceTracker;
     private final MentionService mentionService;
     private final RoomNotificationSettingsService notificationSettingsService;
+    private final RoomMemoryService roomMemory;
 
     @MessageMapping("/chat/{roomId}")
     public void handleMessage(@DestinationVariable String roomId, Principal principal, ChatMessage message) {
@@ -80,6 +82,7 @@ public class ChatWebSocketController {
                 .build();
         roomMessageRepository.save(msg);
         mentionService.saveMentions(msg, mentionedUserIds);
+        roomMemory.onMessageSaved(msg);
 
         ChatMessage outgoing = ChatMessage.chatMedia(msg.getId(), senderId, senderName, message.content(),
                 messageType, message.mediaUrl(), replyToId, List.copyOf(mentionedUserIds));

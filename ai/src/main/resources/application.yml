@@ -101,6 +101,20 @@ app:
       threads: 4
       queue-capacity: 50
 
+  rag:
+    # Long-term memory: older messages related to an @ai question are recalled into the prompt.
+    # Needs the pgvector extension; without it (or if the model can't download) memory just stays off.
+    enabled: ${RAG_ENABLED:true}
+    # ~90 MB ONNX model, downloaded once into cache-dir (use a Railway volume to keep it across deploys).
+    model-url: ${RAG_MODEL_URL:}
+    cache-dir: ${RAG_MODEL_CACHE:}
+    top-k: 5
+    # Cosine similarity floor for all-MiniLM-L6-v2; below this a "memory" is usually noise.
+    min-similarity: ${RAG_MIN_SIMILARITY:0.35}
+    min-chars: 12
+    backfill-batch-size: 50
+    backfill-interval: 30s
+
   presence:
     # Wait this long after a user's last session closes before announcing them offline (reloads, blips).
     offline-grace: 15s
