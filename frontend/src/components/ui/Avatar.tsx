@@ -4,15 +4,19 @@ interface AvatarProps {
   name?: string;
   src?: string | null;
   isAi?: boolean;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'xxs' | 'xs' | 'sm' | 'md' | 'lg';
+  /** Shows a presence dot when set: green for online, nothing extra for offline. */
+  online?: boolean;
 }
 
+// Muted, flat tones: enough to tell people apart without competing with the content.
 const colorPairs = [
-  'from-blue-600 to-indigo-600',
-  'from-emerald-600 to-teal-600',
-  'from-purple-600 to-pink-600',
-  'from-amber-600 to-orange-600',
-  'from-cyan-600 to-blue-600',
+  'bg-[#3d4a63] text-[#cfdaf0]',
+  'bg-[#4d4560] text-[#ddd3ef]',
+  'bg-[#5a4a3c] text-[#efdcc8]',
+  'bg-[#3e5249] text-[#cde6da]',
+  'bg-[#5a4048] text-[#efd0d8]',
+  'bg-[#454b52] text-[#d9dee4]',
 ];
 
 function getColorClass(name: string) {
@@ -24,8 +28,25 @@ function getColorClass(name: string) {
   return colorPairs[index];
 }
 
-export const Avatar: React.FC<AvatarProps> = ({ name = '?', src, isAi = false, size = 'md' }) => {
+export const Avatar: React.FC<AvatarProps> = ({ online, ...props }) => {
+  const avatar = <AvatarImage {...props} />;
+  if (!online) return avatar;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {avatar}
+      <span
+        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-900"
+        role="img"
+        aria-label="Online"
+        title="Online"
+      />
+    </span>
+  );
+};
+
+const AvatarImage: React.FC<Omit<AvatarProps, 'online'>> = ({ name = '?', src, isAi = false, size = 'md' }) => {
   const sizeClasses = {
+    xxs: 'w-4 h-4 text-[8px]',
     xs: 'w-6 h-6 text-[10px]',
     sm: 'w-7 h-7 text-xs',
     md: 'w-9 h-9 text-sm',
@@ -37,9 +58,10 @@ export const Avatar: React.FC<AvatarProps> = ({ name = '?', src, isAi = false, s
   if (isAi) {
     return (
       <div
-        className={`${sizeClasses[size]} shrink-0 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 font-bold flex items-center justify-center shadow-lg shadow-emerald-950/50 ring-2 ring-emerald-400/30`}
+        className={`${sizeClasses[size]} shrink-0 rounded-full bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/40 font-semibold flex items-center justify-center select-none`}
+        aria-label="Azura (AI)"
       >
-        ✨
+        A
       </div>
     );
   }
@@ -55,11 +77,11 @@ export const Avatar: React.FC<AvatarProps> = ({ name = '?', src, isAi = false, s
   }
 
   const initial = safeName.charAt(0).toUpperCase() || '?';
-  const gradient = getColorClass(safeName);
+  const gradient = getColorClass(safeName); // flat tone pair
 
   return (
     <div
-      className={`${sizeClasses[size]} shrink-0 rounded-full bg-gradient-to-tr ${gradient} text-white font-semibold flex items-center justify-center shadow-md select-none`}
+      className={`${sizeClasses[size]} shrink-0 rounded-full ${gradient} font-semibold flex items-center justify-center select-none`}
     >
       {initial}
     </div>

@@ -1,12 +1,32 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { AuthModal } from './components/auth/AuthModal';
 import { ChatLayout } from './components/chat/ChatLayout';
 import { InviteJoin } from './components/chat/InviteJoin';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { LandingPage } from './components/marketing/LandingPage';
 import { Loader2 } from 'lucide-react';
+
+export type Screen = 'landing' | 'login' | 'signup' | 'invite' | 'chat' | { redirect: string };
+
+/**
+ * What a URL shows. Signed out, only /, /login, /signup and invite links are pages; anything else (like the
+ * /rooms/{id} you were on when signing out or when the session expired) goes to /login, so the next account
+ * doesn't start inside the previous one's room. Signed in, the auth pages go back to the app.
+ */
+export function screenFor(pathname: string, isAuthenticated: boolean): Screen {
+  if (!isAuthenticated) {
+    if (pathname === '/') return 'landing';
+    if (pathname === '/login') return 'login';
+    if (pathname === '/signup') return 'signup';
+    if (pathname.startsWith('/invite/')) return 'invite';
+    return { redirect: '/login' };
+  }
+  if (pathname === '/login' || pathname === '/signup') return { redirect: '/' };
+  return pathname.startsWith('/invite/') ? 'invite' : 'chat';
+}
 
 const AppContent: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -20,15 +40,20 @@ const AppContent: React.FC = () => {
     );
   }
 
-  if (!isAuthenticated) {
-    return <AuthModal />;
+  const screen = screenFor(location.pathname, isAuthenticated);
+  if (typeof screen === 'object') return <Navigate to={screen.redirect} replace />;
+  switch (screen) {
+    case 'landing':
+      return <LandingPage />;
+    case 'signup':
+      return <AuthModal initialMode="signup" />;
+    case 'login':
+      return <AuthModal />;
+    case 'invite':
+      return isAuthenticated ? <InviteJoin /> : <AuthModal />;
+    default:
+      return <ChatLayout />;
   }
-
-  if (location.pathname.startsWith('/invite/')) {
-    return <InviteJoin />;
-  }
-
-  return <ChatLayout />;
 };
 
 export const App: React.FC = () => {

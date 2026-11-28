@@ -85,10 +85,10 @@ class AuthIntegrationTest {
                 .andExpect(status().is4xxClientError());
     }
 
+    /** Platform health checks use these on the public port; /actuator/* lives on the management port. */
     @Test
-    void healthEndpointIsPublic() throws Exception {
-        mvc.perform(get("/actuator/health"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+    void healthProbesArePublic() throws Exception {
+        mvc.perform(get("/livez")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        mvc.perform(get("/readyz")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 }

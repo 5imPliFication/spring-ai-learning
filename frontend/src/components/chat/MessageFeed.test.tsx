@@ -82,3 +82,88 @@ describe('MessageFeed while an AI reply streams', () => {
     expect(scrollSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('MessageFeed history paging', () => {
+  const msg = (id: number): Message => ({
+    id, senderId: 'other', senderName: 'Other', content: `message ${id}`, messageType: 'TEXT',
+    createdAt: new Date(Date.UTC(2026, 10, 24, 10, id)).toISOString(),
+  });
+  const pagedFeed = (messages: Message[], onLoadOlder: () => void, hasMoreHistory = true) => (
+    <MessageFeed messages={messages} currentUserId="me" isAiTyping={false}
+      hasMoreHistory={hasMoreHistory} onLoadOlder={onLoadOlder} />
+  );
+
+  it('asks for older messages when scrolled near the top, and not when there are none', () => {
+    const onLoadOlder = vi.fn();
+    const { rerender } = render(pagedFeed([msg(5), msg(6)], onLoadOlder));
+    const scroller = screen.getByTestId('message-feed');
+    Object.defineProperty(scroller, 'scrollHeight', { value: 3000, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
+    onLoadOlder.mockClear();
+
+    scroller.scrollTop = 1500;
+    fireEvent.scroll(scroller);
+    expect(onLoadOlder).not.toHaveBeenCalled();
+
+    scroller.scrollTop = 50;
+    fireEvent.scroll(scroller);
+    expect(onLoadOlder).toHaveBeenCalledTimes(1);
+
+    rerender(pagedFeed([msg(5), msg(6)], onLoadOlder, false));
+    onLoadOlder.mockClear();
+    fireEvent.scroll(scroller);
+    expect(onLoadOlder).not.toHaveBeenCalled();
+    expect(screen.getByText('Beginning of conversation')).toBeTruthy();
+  });
+
+  it('keeps the reader in place when older messages are prepended, without autoscrolling', () => {
+    const onLoadOlder = vi.fn();
+    let height = 1000;
+    const { rerender } = render(pagedFeed([msg(5), msg(6)], onLoadOlder));
+    const scroller = screen.getByTestId('message-feed');
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => height, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
+    scroller.scrollTop = 120;
+    fireEvent.scroll(scroller);
+    scrollSpy.mockClear();
+
+    height = 1600; // the older page adds 600px above
+    rerender(pagedFeed([msg(3), msg(4), msg(5), msg(6)], onLoadOlder));
+    expect(scroller.scrollTop).toBe(720);
+    expect(scrollSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('MessageFeed read receipts', () => {
+  const m = (id: number, senderId: string): Message => ({
+    id, senderId, senderName: senderId, content: `text ${id}`, messageType: 'TEXT',
+    createdAt: new Date(Date.UTC(2026, 10, 24, 10, id)).toISOString(),
+  });
+  const members = [
+    { userId: 'me', username: 'me', displayName: 'Me', role: 'OWNER' as const, joinedAt: '' },
+    { userId: 'bob', username: 'bob', displayName: 'Bob', role: 'MEMBER' as const, joinedAt: '' },
+  ];
+
+  it('shows who has seen a message, and "Seen" under my message in a DM', () => {
+    render(<MessageFeed messages={[m(1, 'bob'), m(2, 'me')]} currentUserId="me" isAiTyping={false}
+      members={members} readState={{ bob: 2 }} isDirect />);
+    expect(screen.getByLabelText('Seen by Bob')).toBeTruthy();
+    expect(screen.getByText('Seen')).toBeTruthy();
+  });
+
+  it('reports the newest message as read while at the bottom of a focused tab', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const onReadUpTo = vi.fn();
+    render(<MessageFeed messages={[m(1, 'bob'), m(7, 'bob')]} currentUserId="me" isAiTyping={false}
+      members={members} readState={{}} onReadUpTo={onReadUpTo} />);
+    expect(onReadUpTo).toHaveBeenCalledWith(7);
+  });
+
+  it('does not report while the tab is in the background', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const onReadUpTo = vi.fn();
+    render(<MessageFeed messages={[m(1, 'bob')]} currentUserId="me" isAiTyping={false}
+      members={members} readState={{}} onReadUpTo={onReadUpTo} />);
+    expect(onReadUpTo).not.toHaveBeenCalled();
+  });
+});

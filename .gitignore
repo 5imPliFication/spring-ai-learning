@@ -2,3 +2,6 @@ ai/.env
 ai/.env~
 AGENTS.md
 frontend/.env
+
+# Monitoring stack secrets
+ops/monitoring/.env

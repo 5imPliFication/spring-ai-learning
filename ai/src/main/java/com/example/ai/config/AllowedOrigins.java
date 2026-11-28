@@ -2,6 +2,7 @@ package com.example.ai.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.CorsConfiguration;
 
 import java.util.Arrays;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.List;
 public class AllowedOrigins {
 
     private final List<String> patterns;
+    private final CorsConfiguration matcher = new CorsConfiguration();
 
     public AllowedOrigins(@Value("${app.cors.allowed-origins}") String raw) {
         this.patterns = Arrays.stream(raw.split(","))
@@ -25,6 +27,12 @@ public class AllowedOrigins {
         if (patterns.isEmpty()) {
             throw new IllegalStateException("app.cors.allowed-origins must list at least one origin");
         }
+        matcher.setAllowedOriginPatterns(patterns);
+    }
+
+    /** Whether a browser Origin header value is one of ours (patterns honoured). */
+    public boolean allows(String origin) {
+        return origin != null && matcher.checkOrigin(origin) != null;
     }
 
     public List<String> patterns() {

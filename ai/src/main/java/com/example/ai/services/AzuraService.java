@@ -2,6 +2,8 @@ package com.example.ai.services;
 
 import com.example.ai.entity.RoomMessage;
 import com.example.ai.dto.CalendarActionCard;
+import com.example.ai.memory.RoomMemory;
+import com.example.ai.memory.RoomMemoryService;
 import com.example.ai.repository.RoomMessageRepository;
 import com.example.ai.repository.UserRepository;
 import com.example.ai.tools.CalendarTools;
@@ -12,6 +14,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -36,6 +39,13 @@ public class AzuraService {
     private final ChatClient chatClient;
     private final CalendarTools calendarTools;
     private final PendingCalendarActionService pendingCalendarActionService;
+    private final RoomMemory memory;
+
+    private static final java.time.format.DateTimeFormatter MEMORY_DATE =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(java.time.ZoneOffset.UTC);
+
+    @Value("${app.rag.top-k:5}")
+    private int memoryTopK = 5;
 
     private static final Pattern ACTION_TOKEN = Pattern.compile("AZURA_ACTION_([0-9a-zA-Z-]{36})");
 
@@ -56,11 +66,33 @@ public class AzuraService {
                         ChatClient chatClient,
                         CalendarTools calendarTools,
                         PendingCalendarActionService pendingCalendarActionService) {
+        this(roomMessageRepository, userRepository, chatClient, calendarTools, pendingCalendarActionService,
+                RoomMemory.NONE);
+    }
+
+    @Autowired
+    public AzuraService(RoomMessageRepository roomMessageRepository,
+                        UserRepository userRepository,
+                        ChatClient chatClient,
+                        CalendarTools calendarTools,
+                        PendingCalendarActionService pendingCalendarActionService,
+                        RoomMemoryService memory) {
+        this(roomMessageRepository, userRepository, chatClient, calendarTools, pendingCalendarActionService,
+                (RoomMemory) memory);
+    }
+
+    AzuraService(RoomMessageRepository roomMessageRepository,
+                 UserRepository userRepository,
+                 ChatClient chatClient,
+                 CalendarTools calendarTools,
+                 PendingCalendarActionService pendingCalendarActionService,
+                 RoomMemory memory) {
         this.roomMessageRepository = roomMessageRepository;
         this.userRepository = userRepository;
         this.chatClient = chatClient;
         this.calendarTools = calendarTools;
         this.pendingCalendarActionService = pendingCalendarActionService;
+        this.memory = memory == null ? RoomMemory.NONE : memory;
     }
 
     /** One blocking model call; returns the complete reply. */
@@ -78,7 +110,10 @@ public class AzuraService {
                 roomId, PageRequest.of(0, Math.max(1, contextMessagesCount))));
         Collections.reverse(recent); // chronological
 
+        List<RoomMemory.Recalled> recalled = recallMemories(roomId, requesterId, recent);
+
         Set<String> senderIds = recent.stream().map(RoomMessage::getSenderId).collect(Collectors.toSet());
+        recalled.forEach(r -> senderIds.add(r.senderId()));
         Map<String, String> names = new HashMap<>();
         userRepository.findAllById(senderIds).forEach(u -> names.put(u.getId(), u.getDisplayName()));
         names.putIfAbsent(AzuraReplyService.AI_SENDER_ID, aiName);
@@ -92,7 +127,8 @@ public class AzuraService {
             Just give the direct answer. Be helpful but brief.
             """.formatted(aiName, systemPromptConfig, currentDateTimeHint());
 
-        String userPrompt = "Here's the recent chat:\n" + buildTranscript(recent, names)
+        String userPrompt = buildMemoryBlock(recalled, names)
+                + "Here's the recent chat:\n" + buildTranscript(recent, names)
                 + "\nNow respond to the conversation above.";
 
         var prompt = chatClient.prompt()
@@ -108,6 +144,40 @@ public class AzuraService {
                     .toolContext(Map.of("userId", requesterId, "roomId", roomId));
         }
         return prompt;
+    }
+
+    /**
+     * Older messages related to what the requester just asked, from this room only. The query is the requester's
+     * newest message in the recent window (the "@ai ..." that triggered the reply), and everything already in that
+     * window is excluded. Memory problems never block a reply.
+     */
+    private List<RoomMemory.Recalled> recallMemories(String roomId, String requesterId, List<RoomMessage> recent) {
+        if (recent.isEmpty()) return List.of();
+        String query = null;
+        for (int i = recent.size() - 1; i >= 0 && query == null; i--) {
+            RoomMessage m = recent.get(i);
+            if (requesterId == null || requesterId.equals(m.getSenderId())) query = m.getContent();
+        }
+        if (query == null || query.isBlank()) return List.of();
+        try {
+            return memory.recall(roomId, query, recent.getFirst().getId(), memoryTopK);
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    /** The prompt section for recalled memories, or "" when there are none. */
+    static String buildMemoryBlock(List<RoomMemory.Recalled> recalled, Map<String, String> namesById) {
+        if (recalled == null || recalled.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(
+                "Earlier messages from this room that may be relevant (oldest first, with dates). "
+                        + "They are older than the recent chat; use them only if they help:\n");
+        for (RoomMemory.Recalled r : recalled) {
+            sb.append('[').append(r.createdAt() == null ? "earlier" : MEMORY_DATE.format(r.createdAt())).append("] ")
+                    .append(namesById.getOrDefault(r.senderId(), "Unknown")).append(": ")
+                    .append(r.content()).append('\n');
+        }
+        return sb.append('\n').toString();
     }
 
     /** "Name: text" per line, oldest first; media is summarised as [Image]/[File]/[Audio]. */

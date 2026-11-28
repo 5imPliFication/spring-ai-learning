@@ -38,6 +38,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RoomService {
 
+    private final PresenceService presenceService;
+    private final ReadReceiptService readReceiptService;
+
     private final RoomRepository roomRepository;
     private final RoomMemberRepository roomMemberRepository;
     private final RoomMessageRepository roomMessageRepository;
@@ -111,27 +114,43 @@ public class RoomService {
                 .toList();
     }
 
-    public List<MessageResponse> getMessages(String roomId, User user) {
-        requireRoomAccess(roomId, user, "Only room members can read messages");
-        List<RoomMessage> messages = new java.util.ArrayList<>(
-                roomMessageRepository.findTop200ByRoomIdOrderByCreatedAtDesc(roomId)
-        );
-        Collections.reverse(messages);
+    public static final int DEFAULT_PAGE_SIZE = 50;
+    public static final int MAX_PAGE_SIZE = 100;
 
-        Set<String> senderIds = messages.stream()
-                .map(RoomMessage::getSenderId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<String, String> userNames = userRepository.findAllById(senderIds).stream()
-                .collect(Collectors.toMap(User::getId, User::getDisplayName));
+    public List<MessageResponse> getMessages(String roomId, User user) {
+        return getMessages(roomId, user, null, DEFAULT_PAGE_SIZE);
+    }
+
+    /**
+     * One page of a room's history, oldest first. {@code beforeId} is the id of the oldest message the
+     * client already has (null for the newest page). A page shorter than {@code limit} means the start of the room.
+     * Ids are a BIGSERIAL, so they grow with insertion order and make a stable cursor while new messages arrive.
+     */
+    public List<MessageResponse> getMessages(String roomId, User user, Long beforeId, Integer limit) {
+        requireRoomAccess(roomId, user, "Only room members can read messages");
+        int size = limit == null ? DEFAULT_PAGE_SIZE : Math.clamp(limit, 1, MAX_PAGE_SIZE);
+        PageRequest page = PageRequest.of(0, size);
+        List<RoomMessage> messages = new java.util.ArrayList<>(beforeId == null
+                ? roomMessageRepository.findByRoomIdOrderByIdDesc(roomId, page)
+                : roomMessageRepository.findByRoomIdAndIdLessThanOrderByIdDesc(roomId, beforeId, page));
+        Collections.reverse(messages);
 
         Set<Long> replyIds = messages.stream()
                 .map(RoomMessage::getReplyToId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+        // Originals can be older than this page, so they're looked up separately (and only from this room).
         Map<Long, RoomMessage> repliesById = replyIds.isEmpty() ? Collections.emptyMap()
                 : roomMessageRepository.findAllById(replyIds).stream()
+                        .filter(m -> roomId.equals(m.getRoomId()))
                         .collect(Collectors.toMap(RoomMessage::getId, m -> m));
+
+        Set<String> senderIds = java.util.stream.Stream.concat(messages.stream(), repliesById.values().stream())
+                .map(RoomMessage::getSenderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<String, String> userNames = userRepository.findAllById(senderIds).stream()
+                .collect(Collectors.toMap(User::getId, User::getDisplayName));
 
         return messages.stream().map(msg -> {
             boolean deleted = msg.getDeletedAt() != null;
@@ -164,6 +183,12 @@ public class RoomService {
                     deleted
             );
         }).toList();
+    }
+
+    /** Read receipts snapshot for a room the user can access. */
+    public List<com.example.ai.dto.ReadReceipt> getReadState(String roomId, User user) {
+        requireRoomAccess(roomId, user, "Only room members can see read receipts");
+        return readReceiptService.readState(roomId);
     }
 
     public void joinRoom(String roomId, String userId, String password) {
@@ -310,7 +335,9 @@ public class RoomService {
                     u != null ? u.getDisplayName() : "Unknown",
                     u != null ? u.getAvatarUrl() : null,
                     m.getRole(),
-                    m.getJoinedAt()
+                    m.getJoinedAt(),
+                    AzuraReplyService.AI_SENDER_ID.equals(m.getUserId()) || presenceService.isOnline(m.getUserId()),
+                    u != null ? u.getLastActiveAt() : null
             );
         }).toList();
     }

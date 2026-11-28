@@ -2,6 +2,7 @@ package com.example.ai;
 
 import com.example.ai.support.TestcontainersConfig;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -64,7 +65,24 @@ class AiStreamingEndToEndTest {
     @MockitoBean(reset = MockReset.NONE)
     DeepSeekChatModel chatModel;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.beans.factory.annotation.Qualifier(com.example.ai.config.AiExecutorConfig.AI_EXECUTOR)
+    org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor aiExecutor;
+
     private final HttpClient http = HttpClient.newHttpClient();
+
+    /**
+     * Let replies these tests started finish before the next test class runs. Spring pauses a cached context while
+     * another one is in use; tasks still queued at that moment freeze, and shutdown then waits 30 s for them.
+     */
+    @AfterEach
+    void drainAiPool() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (System.nanoTime() < deadline
+                && (aiExecutor.getActiveCount() > 0 || !aiExecutor.getThreadPoolExecutor().getQueue().isEmpty())) {
+            Thread.sleep(50);
+        }
+    }
 
     @BeforeEach
     void stubModel() {

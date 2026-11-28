@@ -79,7 +79,7 @@ export const FriendContextMenu: React.FC<FriendContextMenuProps> = ({
           className="w-full flex items-center gap-2 px-3 py-2 text-left text-slate-300 hover:bg-slate-800 transition-colors"
         >
           <User className="w-3.5 h-3.5" />
-          <span className="text-xs font-semibold">View Profile</span>
+          <span className="text-xs font-semibold">View profile</span>
         </button>
 
         {showMessageOption && (

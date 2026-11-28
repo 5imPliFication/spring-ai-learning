@@ -49,3 +49,18 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  monitoring:
+    name: Monitoring config (compose, dashboard, alerts)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ops/monitoring
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: METRICS_TOKEN=ci GRAFANA_ADMIN_PASSWORD=ci docker compose --profile db config -q
+      - name: Dashboard and provisioning files parse
+        run: |
+          python3 -c "import json; d=json.load(open('grafana/dashboards/azura.json')); assert d['uid']=='azura-overview' and d['panels']"
+          python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('grafana/provisioning/**/*.yml', recursive=True)]"

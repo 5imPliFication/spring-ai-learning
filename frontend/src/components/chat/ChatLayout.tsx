@@ -19,7 +19,12 @@ import { FriendsModal } from '../friends/FriendsModal';
 import { AdminDashboard } from '../admin/AdminDashboard';
 import { ErrorPage } from '../common/ErrorPage';
 import { MessageSquare, Sparkles } from 'lucide-react';
-import { chatReducer, initialChatState, toastForEvent, type ChatState } from './chatEvents';
+import {
+  chatReducer, initialChatState, toastForEvent, type ChatState,
+  HISTORY_PAGE_SIZE, oldestLoadedId, prependHistory, withInitialHistory, withReadState,
+} from './chatEvents';
+import { createReadReporter } from './readReporter';
+import { applyPresenceEvent, seedPresence, type PresenceEventPayload } from '../../services/presence';
 import { Toast, type ToastData } from '../common/Toast';
 
 export const ChatLayout: React.FC = () => {
@@ -32,7 +37,10 @@ export const ChatLayout: React.FC = () => {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   // Messages, AI typing and mention highlights all change together on WebSocket events (see chatReducer).
   const [chat, setChat] = useState<ChatState>(() => initialChatState(user?.id));
-  const { messages, isAiTyping, mentionedMessageIds } = chat;
+  const { messages, isAiTyping, mentionedMessageIds, hasMoreHistory, readState } = chat;
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const loadingOlderRef = useRef(false);
+  const activeRoomIdRef = useRef<string | null>(null);
   const setMessages = useCallback((update: Message[] | ((prev: Message[]) => Message[])) => {
     setChat((c) => ({ ...c, messages: typeof update === 'function' ? update(c.messages) : update }));
   }, []);
@@ -120,7 +128,12 @@ export const ChatLayout: React.FC = () => {
   }, [fetchJoinedRooms, roomId, navigate]);
 
   useEffect(() => {
-    friendApi.getFriends().then(setFriendsList).catch(() => {});
+    friendApi.getFriends()
+      .then((list) => {
+        seedPresence(list.map((f) => ({ userId: f.friendId, online: f.online, lastSeenAt: f.lastSeenAt })));
+        setFriendsList(list);
+      })
+      .catch(() => {});
   }, [friendsRefreshKey]);
 
   const handleFriendUnfriended = useCallback((friendId: string) => {
@@ -132,7 +145,30 @@ export const ChatLayout: React.FC = () => {
     return wsService.subscribeToUserNotices((notice) => showToast(notice.message));
   }, [currentUser?.id, showToast]);
 
+  // Friends' presence (room members' presence arrives on the room topic below).
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    return wsService.subscribeToPresence(applyPresenceEvent);
+  }, [currentUser?.id]);
+
+  // Read receipts for the open room, throttled; recreated per room so positions don't carry over.
+  const readReporterRef = useRef<ReturnType<typeof createReadReporter> | null>(null);
+  useEffect(() => {
+    if (!activeRoomId) return;
+    const reporter = createReadReporter((messageId) => wsService.sendRead(activeRoomId, messageId));
+    readReporterRef.current = reporter;
+    return () => {
+      reporter.dispose();
+      if (readReporterRef.current === reporter) readReporterRef.current = null;
+    };
+  }, [activeRoomId]);
+  const handleReadUpTo = useCallback((messageId: number) => readReporterRef.current?.report(messageId), []);
+
   const handleIncomingWebSocketMessage = useCallback((payload: ChatMessagePayload) => {
+    if (payload.type === 'PRESENCE') {
+      applyPresenceEvent(payload as unknown as PresenceEventPayload);
+      return;
+    }
     setChat((c) => chatReducer(c, payload));
     const toastMessage = toastForEvent(payload);
     if (toastMessage) showToast(toastMessage);
@@ -145,22 +181,31 @@ export const ChatLayout: React.FC = () => {
 
   const executeJoinRoom = useCallback(async (roomId: string, password?: string) => {
     setActiveRoomId(roomId);
+    activeRoomIdRef.current = roomId;
     setIsMobileSidebarOpen(false);
     setChat((c) => ({ ...c, isAiTyping: false }));
 
     try {
       await roomApi.joinRoom(roomId, password);
       await fetchJoinedRooms();
-      const history = await roomApi.getMessages(roomId);
-      setChat((c) => ({ ...c, messages: history, mentionedMessageIds: new Set() }));
+      const history = await roomApi.getMessages(roomId, { limit: HISTORY_PAGE_SIZE });
+      if (activeRoomIdRef.current !== roomId) return; // switched rooms meanwhile
+      setChat((c) => withInitialHistory(c, history));
       setReplyingTo(null);
       clearRoomDelta(roomId);
       roomApi.markRoomRead(roomId).catch((err) =>
         console.error('Failed to mark room read:', err)
       );
 
+      roomApi.getReadState(roomId)
+        .then((state) => {
+          if (activeRoomIdRef.current === roomId) setChat((c) => withReadState(c, state));
+        })
+        .catch((err) => console.error('Failed to load read receipts:', err));
+
       try {
         const members = await roomApi.getMembers(roomId);
+        seedPresence(members);
         setRoomMembers(members);
       } catch (err) {
         console.error('Failed to load room members:', err);
@@ -177,6 +222,25 @@ export const ChatLayout: React.FC = () => {
       throw err;
     }
   }, [fetchJoinedRooms, handleIncomingWebSocketMessage, clearRoomDelta]);
+
+  const loadOlderMessages = useCallback(async () => {
+    const roomAtRequest = activeRoomIdRef.current;
+    const before = oldestLoadedId(messages);
+    if (!roomAtRequest || before == null || !hasMoreHistory || loadingOlderRef.current) return;
+    loadingOlderRef.current = true;
+    setIsLoadingOlder(true);
+    try {
+      const page = await roomApi.getMessages(roomAtRequest, { before, limit: HISTORY_PAGE_SIZE });
+      // The user may have switched rooms while this was in flight; that page belongs to the old room.
+      if (activeRoomIdRef.current !== roomAtRequest) return;
+      setChat((c) => prependHistory(c, page));
+    } catch (err) {
+      console.error('Failed to load older messages:', err);
+    } finally {
+      loadingOlderRef.current = false;
+      setIsLoadingOlder(false);
+    }
+  }, [messages, hasMoreHistory]);
 
   const handleSelectRoom = (roomId: string) => {
     navigate(`/rooms/${roomId}`);
@@ -259,6 +323,7 @@ export const ChatLayout: React.FC = () => {
     if (subscribedRoomRef.current === deletedId) subscribedRoomRef.current = null;
     if (activeRoomId === deletedId) {
       setActiveRoomId(null);
+      activeRoomIdRef.current = null;
       setMessages([]);
       navigate('/');
     }
@@ -345,6 +410,10 @@ export const ChatLayout: React.FC = () => {
           <>
             <ChatHeader
               room={activeRoom}
+              dmPeerId={activeRoom.type === 'DIRECT'
+                ? roomMembers.find((m) => m.userId !== currentUser.id)?.userId
+                : undefined}
+              memberCount={roomMembers.length}
               isAiTyping={isAiTyping}
               onToggleSidebar={() => setIsMobileSidebarOpen(true)}
               onOpenSettings={() => setIsSettingsModalOpen(true)}
@@ -357,6 +426,12 @@ export const ChatLayout: React.FC = () => {
               currentUserRole={currentUser.role}
               members={roomMembers}
               mentionedMessageIds={mentionedMessageIds}
+              hasMoreHistory={hasMoreHistory}
+              isLoadingOlder={isLoadingOlder}
+              onLoadOlder={loadOlderMessages}
+              readState={readState}
+              isDirect={activeRoom.type === 'DIRECT'}
+              onReadUpTo={handleReadUpTo}
               onReply={setReplyingTo}
               onDelete={handleDeleteMessage}
               friends={friendsList}
@@ -368,6 +443,7 @@ export const ChatLayout: React.FC = () => {
               replyingTo={replyingTo}
               onCancelReply={() => setReplyingTo(null)}
               members={roomMembers}
+              roomName={activeRoom.type === 'DIRECT' ? activeRoom.name : `#${activeRoom.name}`}
             />
           </>
         ) : (
@@ -384,14 +460,14 @@ export const ChatLayout: React.FC = () => {
                 onClick={() => setIsDiscoverModalOpen(true)}
                 className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium rounded-xl border border-slate-700 transition-all"
               >
-                Discover Rooms
+                Discover rooms
               </button>
               <button
                 onClick={() => setIsCreateModalOpen(true)}
                 className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-xl shadow-lg shadow-blue-600/20 flex items-center gap-2 transition-all"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Create Room</span>
+                <span>Create room</span>
               </button>
             </div>
           </div>

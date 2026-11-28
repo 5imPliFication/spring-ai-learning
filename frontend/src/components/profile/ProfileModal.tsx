@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
 import type { User, UserProfileLink, OAuthStatusResponse } from '../../types';
 import { userApi, oauthApi } from '../../services/api';
-import { X, User as UserIcon, Lock, Trash2, Check, Loader2, Camera, Upload, Plus, Trash, Link2, Calendar } from 'lucide-react';
+import { X, User as UserIcon, Lock, Trash2, Check, Loader2, Camera, Upload, Plus, Trash, Link2, Calendar, LogOut } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../ui/Avatar';
 
 interface ProfileModalProps {
@@ -33,6 +34,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { logoutEverywhere } = useAuth();
+  const [isSigningOutEverywhere, setIsSigningOutEverywhere] = useState(false);
 
   // Avatar upload state
   const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
@@ -181,6 +184,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     }
   };
 
+  const handleLogoutEverywhere = async () => {
+    setErrorMsg(null);
+    setIsSigningOutEverywhere(true);
+    try {
+      await logoutEverywhere();
+    } catch (err: any) {
+      setErrorMsg(err.response?.data?.message || 'Failed to sign out other devices');
+      setIsSigningOutEverywhere(false);
+    }
+  };
+
   const handleConnectOAuth = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -241,7 +255,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <h2 className="text-xl font-bold text-white tracking-tight">{user.displayName}</h2>
             <span className="text-xs text-slate-400 font-mono">@{user.username}</span>
             {user.role && (
-              <span className="ml-2 px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20">
+              <span className="ml-2 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
                 {user.role}
               </span>
             )}
@@ -272,8 +286,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <form onSubmit={handleUpdate} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Display Name
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              Display name
             </label>
             <div className="relative">
               <UserIcon className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
@@ -287,8 +301,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Profile Picture
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              Profile picture
             </label>
             <div className="flex items-center gap-4">
               <Avatar name={displayName} src={currentAvatar} size="lg" />
@@ -330,7 +344,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors"
                 >
                   <Camera className="w-3.5 h-3.5" />
-                  <span>Change Photo</span>
+                  <span>Change photo</span>
                 </button>
               )}
             </div>
@@ -341,7 +355,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <hr className="border-slate-800 my-4" />
 
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">About</h3>
+          <h3 className="text-xs font-bold text-slate-400 mb-2">About</h3>
 
           <div>
             <label className="block text-xs font-semibold text-slate-400 mb-1">Bio</label>
@@ -358,7 +372,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <hr className="border-slate-800 my-4" />
 
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Details</h3>
+          <h3 className="text-xs font-bold text-slate-400 mb-2">Details</h3>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -399,7 +413,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <hr className="border-slate-800 my-4" />
 
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Links</h3>
+          <h3 className="text-xs font-bold text-slate-400 mb-2">Links</h3>
 
           <div className="space-y-2">
             {links.map((link, idx) => (
@@ -444,7 +458,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <hr className="border-slate-800 my-4" />
 
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Privacy</h3>
+          <h3 className="text-xs font-bold text-slate-400 mb-3">Privacy</h3>
 
           <div className="space-y-2">
             {([
@@ -477,10 +491,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <hr className="border-slate-800 my-4" />
 
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Change Password</h3>
+          <h3 className="text-xs font-bold text-slate-400 mb-2">Change password</h3>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Current Password</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">Current password</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
               <input
@@ -494,7 +508,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">New Password</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">New password</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
               <input
@@ -520,7 +534,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <hr className="border-slate-800 my-6" />
 
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Integrations</h3>
+        <h3 className="text-xs font-bold text-slate-400 mb-2">Integrations</h3>
 
         <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
           <div className="flex items-center gap-3">
@@ -565,9 +579,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <hr className="border-slate-800 my-6" />
 
+        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex items-center justify-between mb-3">
+          <div>
+            <h4 className="text-sm font-bold text-white">Sign out everywhere</h4>
+            <p className="text-xs text-slate-400">End your sessions on all browsers and devices, including this one</p>
+          </div>
+          <button
+            onClick={handleLogoutEverywhere}
+            disabled={isSigningOutEverywhere}
+            className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors disabled:opacity-50"
+          >
+            {isSigningOutEverywhere ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
+            <span>Sign out all</span>
+          </button>
+        </div>
+
         <div className="bg-red-500/5 border border-red-500/10 rounded-2xl p-4 flex items-center justify-between">
           <div>
-            <h4 className="text-sm font-bold text-red-400">Delete Account</h4>
+            <h4 className="text-sm font-bold text-red-400">Delete account</h4>
             <p className="text-xs text-slate-400">Permanently disable your account</p>
           </div>
           {showDeleteConfirm ? (
@@ -576,7 +605,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 onClick={handleDeleteAccount}
                 className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-lg"
               >
-                Confirm Delete
+                Confirm delete
               </button>
               <button
                 onClick={() => setShowDeleteConfirm(false)}

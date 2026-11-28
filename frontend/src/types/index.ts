@@ -33,6 +33,8 @@ export interface AuthResponse {
   displayName: string;
   role: string;
   email: string;
+  /** Lifetime of {@code token}, the access token. The refresh token is only ever in an httpOnly cookie. */
+  expiresInSeconds: number;
 }
 
 export type NotificationMode = 'ALL' | 'MENTIONS_ONLY' | 'MUTED';
@@ -94,7 +96,7 @@ export interface ChatMessagePayload {
   content: string | null;
   messageType?: string;
   mediaUrl?: string | null;
-  type: 'CHAT' | 'TYPING' | 'IDLE' | 'DELETE' | 'STREAM_START' | 'STREAM_DELTA' | 'STREAM_ERROR';
+  type: 'CHAT' | 'TYPING' | 'IDLE' | 'DELETE' | 'STREAM_START' | 'STREAM_DELTA' | 'STREAM_ERROR' | 'PRESENCE' | 'READ';
   timestamp?: string;
   replyToId?: number;
   messageId?: number;
@@ -102,6 +104,24 @@ export interface ChatMessagePayload {
   mentionedUserIds?: string[];
   actionCard?: CalendarActionCard;
   streamId?: string;
+  /** Reply preview resolved by the server (the original may be older than the loaded history). */
+  replyToSenderName?: string | null;
+  replyToContent?: string | null;
+  /** PRESENCE and READ events: whose status or read position this is. */
+  userId?: string;
+  /** PRESENCE */
+  online?: boolean;
+  lastSeenAt?: string | null;
+  /** READ */
+  lastReadMessageId?: number;
+  lastReadAt?: string;
+}
+
+/** A member's read position in a room (GET /rooms/{id}/read-state). */
+export interface ReadState {
+  userId: string;
+  lastReadMessageId: number;
+  lastReadAt?: string;
 }
 
 export interface Friend {
@@ -112,6 +132,8 @@ export interface Friend {
   friendAvatarUrl?: string;
   status: 'PENDING' | 'ACCEPTED';
   createdAt: string;
+  online?: boolean;
+  lastSeenAt?: string | null;
 }
 
 export interface RoomMember {
@@ -121,6 +143,8 @@ export interface RoomMember {
   avatarUrl?: string;
   role: 'OWNER' | 'MEMBER';
   joinedAt: string;
+  online?: boolean;
+  lastSeenAt?: string | null;
 }
 
 export interface UpdateRoomRequest {

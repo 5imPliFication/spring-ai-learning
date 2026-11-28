@@ -23,6 +23,7 @@ public class JwtWebSocketAuthInterceptor implements ChannelInterceptor {
     private static final String NOTIFICATION_TOPIC_PREFIX = "/topic/user/";
     private static final String ROOM_TOPIC_PREFIX = "/topic/room/";
     private static final String CHAT_DESTINATION_PREFIX = "/app/chat/";
+    private static final String READ_DESTINATION_PREFIX = "/app/read/";
     private static final String BROKER_QUEUE_PREFIX = "/queue/";
 
     private final JwtUtil jwtUtil;
@@ -113,8 +114,12 @@ public class JwtWebSocketAuthInterceptor implements ChannelInterceptor {
         }
 
         String destination = accessor.getDestination();
-        if (destination != null && destination.startsWith(CHAT_DESTINATION_PREFIX)) {
-            String roomId = destination.substring(CHAT_DESTINATION_PREFIX.length()).split("/")[0];
+        String prefix = destination == null ? null
+                : destination.startsWith(CHAT_DESTINATION_PREFIX) ? CHAT_DESTINATION_PREFIX
+                : destination.startsWith(READ_DESTINATION_PREFIX) ? READ_DESTINATION_PREFIX
+                : null;
+        if (prefix != null) {
+            String roomId = destination.substring(prefix.length()).split("/")[0];
             if (!canAccessRoom(user, roomId)) {
                 throw new MessageDeliveryException("Not a member of this room");
             }

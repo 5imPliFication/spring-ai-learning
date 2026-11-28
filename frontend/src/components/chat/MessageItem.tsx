@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { Message, Friend } from '../../types';
 import { Avatar } from '../ui/Avatar';
-import { Sparkles, CornerUpLeft, Trash2, FileText, Download } from 'lucide-react';
+import { CornerUpLeft, Trash2, FileText, Download } from 'lucide-react';
 import { FriendContextMenu } from '../friends/FriendContextMenu';
 import { ActionCard } from './ActionCard';
 
@@ -33,7 +33,7 @@ const MentionText: React.FC<{ content: string; usernames: string[] }> = ({ conte
         i % 2 === 1 ? (
           <span
             key={i}
-            className="bg-blue-500/20 text-blue-200 rounded px-1 py-px font-medium"
+            className="text-blue-300 font-medium"
           >
             {part}
           </span>
@@ -48,12 +48,12 @@ const MentionText: React.FC<{ content: string; usernames: string[] }> = ({ conte
 const QuoteBlock: React.FC<{ message: Message }> = ({ message }) => {
   if (!message.replyToId) return null;
   return (
-    <div className="flex flex-col gap-0.5 mb-1 px-3 py-1.5 rounded-lg bg-slate-800/60 border-l-2 border-blue-500 max-w-full overflow-hidden">
-      <span className="text-[10px] font-semibold text-blue-400">
+    <div className="flex flex-col gap-0.5 mb-1 pl-2.5 py-0.5 border-l-2 border-slate-600 max-w-full overflow-hidden">
+      <span className="text-[11px] font-medium text-slate-400">
         {message.replyToSenderName ? `Reply to ${message.replyToSenderName}` : 'Reply'}
       </span>
       {message.replyToContent ? (
-        <span className="text-xs text-slate-400 line-clamp-2 whitespace-pre-wrap break-words">
+        <span className="text-[12px] text-slate-500 line-clamp-2 whitespace-pre-wrap break-words">
           {message.replyToContent}
         </span>
       ) : (
@@ -170,22 +170,22 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   };
 
   const actions = (
-    <div className="absolute -top-3 right-0 z-10 hidden group-hover:flex items-center gap-1 rounded-lg bg-slate-900/95 border border-slate-800/80 p-1 shadow-lg">
+    <div className="absolute -top-3 right-0 z-10 hidden group-hover:flex group-focus-within:flex items-center rounded-md bg-slate-900 border border-slate-700 p-0.5 shadow-lg shadow-black/30">
       {onReply && !isDeleted && (
         <button
           onClick={() => onReply(message)}
-          className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[10px] font-semibold flex items-center gap-1 transition-colors"
+          className="px-2 py-1 rounded hover:bg-slate-800 text-slate-300 hover:text-slate-50 text-[12px] flex items-center gap-1"
         >
-          <CornerUpLeft className="w-3 h-3" />
+          <CornerUpLeft className="w-3.5 h-3.5" />
           Reply
         </button>
       )}
       {onDelete && canDelete && (
         <button
           onClick={() => onDelete(message.id)}
-          className="px-2 py-1 rounded-md bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[10px] font-semibold flex items-center gap-1 transition-colors"
+          className="px-2 py-1 rounded hover:bg-red-500/15 text-slate-300 hover:text-red-300 text-[12px] flex items-center gap-1"
         >
-          <Trash2 className="w-3 h-3" />
+          <Trash2 className="w-3.5 h-3.5" />
           Delete
         </button>
       )}
@@ -197,7 +197,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
       return (
         <div className={`flex flex-col items-end ${margin} group relative`}>
           {actions}
-          <div className="max-w-[75%] md:max-w-[65%] bg-slate-900/60 text-slate-500 italic border border-slate-800 rounded-2xl rounded-tr-xs px-4 py-2.5 text-sm">
+          <div className="max-w-[75%] md:max-w-[65%] text-slate-500 italic border border-dashed border-slate-700 rounded-xl px-3.5 py-2 text-[13px]">
             Message deleted
           </div>
           {showTime && (
@@ -214,9 +214,9 @@ export const MessageItem: React.FC<MessageItemProps> = ({
         {isFirstInGroup ? <Avatar name={message.senderName} size="md" /> : <div className="w-9 shrink-0" />}
         <div className="flex flex-col">
           {isFirstInGroup && (
-            <span className="text-xs font-medium text-slate-500 mb-1 ml-1">{message.senderName}</span>
+            <span className="text-[12px] font-medium text-slate-500 mb-1">{message.senderName}</span>
           )}
-          <div className="bg-slate-900/60 text-slate-500 italic border border-slate-800 rounded-2xl rounded-tl-xs px-4 py-2.5 text-sm">
+          <div className="text-slate-500 italic border border-dashed border-slate-700 rounded-xl px-3.5 py-2 text-[13px]">
             Message deleted
           </div>
         </div>
@@ -230,13 +230,13 @@ export const MessageItem: React.FC<MessageItemProps> = ({
         {actions}
         <QuoteBlock message={message} />
         <div
-          className={`max-w-[75%] md:max-w-[65%] bg-blue-600 text-white rounded-2xl rounded-tr-xs px-4 py-2.5 shadow-md text-sm leading-relaxed ${
+          className={`max-w-[75%] md:max-w-[65%] bg-blue-950 text-slate-50 border border-blue-900 rounded-xl rounded-tr-sm px-3.5 py-2 text-[14px] leading-relaxed ${
             mentionsMe ? 'ring-2 ring-amber-400/70' : ''
           }`}
         >
           {message.mediaUrl && <MediaContent message={message} />}
           {message.content && (
-            <div className="word-break whitespace-pre-wrap mt-1.5">
+            <div className={`word-break whitespace-pre-wrap ${message.mediaUrl ? 'mt-1.5' : ''}`}>
               <MentionText content={message.content} usernames={memberUsernames} />
             </div>
           )}
@@ -251,32 +251,27 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   }
 
   if (isAi) {
+    // Azura's replies read as a distinct voice rather than another bubble: a glacier rule, its name, roomier text.
     return (
-      <div className={`flex gap-3 max-w-[85%] md:max-w-[75%] ${margin} group relative`}>
+      <div className={`flex gap-3 max-w-[min(100%,72ch)] ${margin} group relative`}>
         {/* No reply/delete until the streamed reply is saved and has a real id */}
         {!message.streaming && actions}
         {isFirstInGroup ? <Avatar name="Azura" isAi size="md" /> : <div className="w-9 shrink-0" />}
-        <div className="flex flex-col">
+        <div className="flex flex-col min-w-0">
           {isFirstInGroup && (
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
-                Azura
-                <Sparkles className="w-3 h-3 text-emerald-400" />
-              </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-                AI
-              </span>
-            </div>
+            <span className="text-[12px] font-medium text-emerald-300 mb-1">
+              Azura <span className="text-slate-500 font-normal">AI assistant</span>
+            </span>
           )}
           <QuoteBlock message={message} />
           <div
-            className={`bg-slate-900 border text-slate-100 rounded-2xl rounded-tl-xs px-4 py-3 shadow-lg text-sm leading-relaxed ${
-              mentionsMe ? 'border-amber-400 ring-1 ring-amber-400/60' : 'border-emerald-500/20'
-            } ${!isFirstInGroup ? 'rounded-tl-lg' : ''}`}
+            className={`border-l-2 pl-3.5 py-0.5 text-slate-100 text-[15px] leading-[1.65] ${
+              mentionsMe ? 'border-amber-400' : 'border-emerald-400/60'
+            }`}
           >
             {message.mediaUrl && <MediaContent message={message} />}
             {(message.content || message.streaming) && (
-              <div className="whitespace-pre-wrap mt-1.5" aria-live={message.streaming ? 'polite' : undefined}>
+              <div className="whitespace-pre-wrap" aria-live={message.streaming ? 'polite' : undefined}>
                 <MentionText content={message.content} usernames={memberUsernames} />
                 {message.streaming && <span className="stream-cursor" aria-hidden="true" />}
               </div>
@@ -287,13 +282,13 @@ export const MessageItem: React.FC<MessageItemProps> = ({
               </div>
             )}
             {message.messageType === 'ACTION_CARD' && !message.actionCard && (
-              <div className="mt-1.5 text-xs text-slate-500 italic">
+              <div className="mt-1.5 text-[13px] text-slate-500 italic">
                 This calendar action has already expired or been resolved.
               </div>
             )}
           </div>
           {showTime && (
-            <span className="text-[10px] text-slate-500 mt-1 ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <span className="text-[11px] text-slate-500 mt-1 opacity-0 group-hover:opacity-100">
               {formatTime(message.createdAt)}
             </span>
           )}
@@ -311,17 +306,17 @@ export const MessageItem: React.FC<MessageItemProps> = ({
       {isFirstInGroup ? <Avatar name={message.senderName} size="md" /> : <div className="w-9 shrink-0" />}
       <div className="flex flex-col">
         {isFirstInGroup && (
-          <span className="text-xs font-medium text-slate-400 mb-1 ml-1">{message.senderName}</span>
+          <span className="text-[12px] font-medium text-slate-300 mb-1">{message.senderName}</span>
         )}
         <QuoteBlock message={message} />
         <div
-          className={`bg-slate-800/90 text-slate-100 border border-slate-700/50 rounded-2xl rounded-tl-xs px-4 py-2.5 shadow-md text-sm leading-relaxed ${
+          className={`bg-slate-800 text-slate-100 rounded-xl rounded-tl-sm px-3.5 py-2 text-[14px] leading-relaxed ${
             mentionsMe ? 'ring-2 ring-amber-400/70' : ''
           }`}
         >
           {message.mediaUrl && <MediaContent message={message} />}
           {message.content && (
-            <div className="word-break whitespace-pre-wrap mt-1.5">
+            <div className={`word-break whitespace-pre-wrap ${message.mediaUrl ? 'mt-1.5' : ''}`}>
               <MentionText content={message.content} usernames={memberUsernames} />
             </div>
           )}

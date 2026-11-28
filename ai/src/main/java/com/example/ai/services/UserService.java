@@ -22,6 +22,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final MediaService mediaService;
+    private final RefreshTokenService refreshTokenService;
 
     private static final int MAX_LINKS = 5;
 
@@ -120,6 +121,7 @@ public class UserService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         user.setDeletedAt(Instant.now());
         userRepository.save(user);
+        refreshTokenService.revokeAll(user.getId());
     }
 
     public UserProfileResponse uploadAvatar(User principal, MultipartFile file) {

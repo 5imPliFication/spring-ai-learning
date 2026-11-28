@@ -24,6 +24,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FriendService {
 
+    private final PresenceService presenceService;
+
     private final FriendRepository friendRepository;
     private final UserRepository userRepository;
     private final RoomRepository roomRepository;
@@ -209,7 +211,9 @@ public class FriendService {
                 displayUser.getDisplayName(),
                 displayUser.getAvatarUrl(),
                 f.getStatus(),
-                f.getCreatedAt()
+                f.getCreatedAt(),
+                presenceService.isOnline(displayUser.getId()),
+                displayUser.getLastActiveAt()
         );
     }
 }

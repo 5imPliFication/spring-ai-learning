@@ -4,13 +4,34 @@ server:
   forward-headers-strategy: framework
 
 management:
+  # Actuator lives on its own port, never on the public one. On Railway only the private network can reach it;
+  # locally only the monitoring containers scrape it. /actuator/prometheus also needs METRICS_TOKEN.
+  server:
+    port: ${MANAGEMENT_PORT:9091}
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
+      # Also serve liveness/readiness on the main port (/livez, /readyz) for platform health checks.
+      probes:
+        enabled: true
+        add-additional-paths: true
+  metrics:
+    tags:
+      application: azura
+      env: ${APP_ENV:local}
+    distribution:
+      # Histogram buckets, so Grafana can compute p50/p95 across instances with histogram_quantile().
+      percentiles-histogram:
+        http.server.requests: true
+        ai.reply.duration: true
+        rag.retrieval.duration: true
+        rag.embedding.duration: true
+      slo:
+        ai.reply.duration: 2s,5s,10s,20s,40s
 
 spring:
   application:
@@ -38,9 +59,26 @@ spring:
         model: deepseek-v4-flash
 
 app:
+  metrics:
+    # Bearer token Prometheus must send to /actuator/prometheus. Empty = endpoint refuses every scrape.
+    token: ${METRICS_TOKEN:}
+
   jwt:
     secret: ${JWT-SECRET}
-    expiration-ms: 604800000  # 1 week
+    # Short-lived; the browser keeps it in memory only and renews it with the refresh cookie.
+    access-token-ttl: ${ACCESS_TOKEN_TTL:15m}
+
+  auth:
+    refresh-token:
+      ttl: ${REFRESH_TOKEN_TTL:30d}
+      # Two tabs refreshing at once send the same cookie; within this window that isn't treated as theft.
+      reuse-grace: 30s
+    refresh-cookie:
+      name: refresh_token
+      secure: ${REFRESH_COOKIE_SECURE:true}
+      # None because frontend and API are on different sites; use Lax if both share one domain.
+      same-site: ${REFRESH_COOKIE_SAMESITE:None}
+      domain: ${REFRESH_COOKIE_DOMAIN:}
 
   oauth:
     google:
@@ -60,6 +98,7 @@ app:
     ai-per-minute: ${AI_RATE_PER_MINUTE:10}
     ai-per-day: ${AI_RATE_PER_DAY:100}
     auth-per-minute: ${AUTH_RATE_PER_MINUTE:5}
+    refresh-per-minute: ${REFRESH_RATE_PER_MINUTE:30}
 
   r2:
     endpoint: ${R2_ENDPOINT}
@@ -86,6 +125,24 @@ app:
     executor:
       threads: 4
       queue-capacity: 50
+
+  rag:
+    # Long-term memory: older messages related to an @ai question are recalled into the prompt.
+    # Needs the pgvector extension; without it (or if the model can't download) memory just stays off.
+    enabled: ${RAG_ENABLED:true}
+    # ~90 MB ONNX model, downloaded once into cache-dir (use a Railway volume to keep it across deploys).
+    model-url: ${RAG_MODEL_URL:}
+    cache-dir: ${RAG_MODEL_CACHE:}
+    top-k: 5
+    # Cosine similarity floor for all-MiniLM-L6-v2; below this a "memory" is usually noise.
+    min-similarity: ${RAG_MIN_SIMILARITY:0.35}
+    min-chars: 12
+    backfill-batch-size: 50
+    backfill-interval: 30s
+
+  presence:
+    # Wait this long after a user's last session closes before announcing them offline (reloads, blips).
+    offline-grace: 15s
 
   notification:
     ttl-days: 56

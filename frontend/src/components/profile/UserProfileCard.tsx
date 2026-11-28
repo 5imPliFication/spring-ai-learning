@@ -64,7 +64,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({ userId, onClos
                   <h2 className="text-xl font-bold text-white tracking-tight truncate">{profile.displayName}</h2>
                   <span className="text-xs text-slate-400 font-mono">@{profile.username}</span>
                   {profile.role && (
-                    <span className="ml-2 px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                    <span className="ml-2 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
                       {profile.role}
                     </span>
                   )}
@@ -109,7 +109,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({ userId, onClos
               {/* Links */}
               {profile.links && profile.links.length > 0 && (
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Links</h4>
+                  <h4 className="text-xs font-semibold text-slate-400">Links</h4>
                   {profile.links.map((link, idx) => (
                     <a
                       key={link.id ?? idx}

@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -21,6 +22,7 @@ public interface UserRepository extends JpaRepository<User, String> {
     List<User> searchUsers(@Param("query") String query);
 
     @Modifying
+    @Transactional // also called outside a service transaction (e.g. presence going offline)
     @Query("UPDATE User u SET u.lastActiveAt = :now WHERE u.id IN :ids")
     int bulkUpdateLastActiveAt(@Param("now") Instant now, @Param("ids") Collection<String> ids);
 

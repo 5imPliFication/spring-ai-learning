@@ -1,4 +1,4 @@
-import type { ChatMessagePayload, Message } from '../../types';
+import type { ChatMessagePayload, Message, ReadState } from '../../types';
 
 /**
  * Pure helpers for applying room WebSocket events to chat state.
@@ -33,8 +33,9 @@ export function toMessage(payload: ChatMessagePayload, existing: Message[]): Mes
     mediaUrl: payload.mediaUrl || undefined,
     createdAt: payload.timestamp || new Date().toISOString(),
     replyToId: payload.replyToId ?? undefined,
-    replyToSenderName: replyMsg?.senderName,
-    replyToContent: replyMsg?.deleted ? undefined : (replyMsg?.content || mediaLabel(replyMsg)),
+    replyToSenderName: payload.replyToSenderName ?? replyMsg?.senderName,
+    replyToContent: payload.replyToContent
+      ?? (replyMsg?.deleted ? undefined : (replyMsg?.content || mediaLabel(replyMsg))),
     deleted: false,
     actionCard: payload.actionCard,
   };
@@ -145,6 +146,10 @@ export interface ChatState {
   mentionedMessageIds: Set<number>;
   /** The viewer; needed to tell whether a message mentions them. */
   currentUserId?: string;
+  /** Whether older history exists on the server beyond what's loaded. */
+  hasMoreHistory: boolean;
+  /** Read receipts: each member's newest seen message id in this room. */
+  readState: Record<string, number>;
 }
 
 export const initialChatState = (currentUserId?: string): ChatState => ({
@@ -152,7 +157,87 @@ export const initialChatState = (currentUserId?: string): ChatState => ({
   isAiTyping: false,
   mentionedMessageIds: new Set(),
   currentUserId,
+  hasMoreHistory: false,
+  readState: {},
 });
+
+/** Messages per history page; must match what the client requests. */
+export const HISTORY_PAGE_SIZE = 50;
+
+/** The id to pass as {@code before} when loading the page older than what's loaded (temp stream ids are negative). */
+export function oldestLoadedId(messages: Message[]): number | undefined {
+  for (const m of messages) {
+    if (m.id > 0) return m.id;
+  }
+  return undefined;
+}
+
+/**
+ * State after a page of older history arrives (oldest first). Skips messages already present, which can happen
+ * when a live event raced the request, and marks the start of the room when the page came back short.
+ */
+export function prependHistory(state: ChatState, page: Message[], pageSize = HISTORY_PAGE_SIZE): ChatState {
+  const known = new Set(state.messages.map((m) => m.id));
+  const older = page.filter((m) => !known.has(m.id));
+  return {
+    ...state,
+    messages: older.length ? [...older, ...state.messages] : state.messages,
+    hasMoreHistory: page.length >= pageSize,
+  };
+}
+
+/** State for a freshly opened room's newest page. */
+export function withInitialHistory(state: ChatState, page: Message[], pageSize = HISTORY_PAGE_SIZE): ChatState {
+  return {
+    ...state, messages: page, mentionedMessageIds: new Set(), hasMoreHistory: page.length >= pageSize, readState: {},
+  };
+}
+
+/** Merges a read-state snapshot; positions only move forward, so a live READ that beat the snapshot survives. */
+export function withReadState(state: ChatState, entries: ReadState[]): ChatState {
+  let readState = state.readState;
+  for (const e of entries) readState = advanceRead(readState, e.userId, e.lastReadMessageId);
+  return readState === state.readState ? state : { ...state, readState };
+}
+
+function advanceRead(readState: Record<string, number>, userId: string | undefined, messageId: number | undefined) {
+  if (!userId || messageId == null || (readState[userId] ?? 0) >= messageId) return readState;
+  return { ...readState, [userId]: messageId };
+}
+
+/**
+ * Which readers to show under which message: each other member appears once, under the newest loaded message
+ * they've seen. Sending a message implies having read everything before it, so that counts too.
+ * Returns message id to reader ids, in the order readers reached that point.
+ */
+export function seenByMessage(
+  messages: Message[],
+  readState: Record<string, number>,
+  currentUserId: string | undefined,
+): Map<number, string[]> {
+  const effective = new Map<string, number>(Object.entries(readState));
+  for (const m of messages) {
+    if (m.id > 0 && m.senderId !== AI_SENDER_ID && m.id > (effective.get(m.senderId) ?? 0)) {
+      effective.set(m.senderId, m.id);
+    }
+  }
+  const realIds = messages.filter((m) => m.id > 0).map((m) => m.id);
+  const result = new Map<number, string[]>();
+  effective.forEach((readUpTo, userId) => {
+    if (userId === currentUserId || userId === AI_SENDER_ID) return;
+    // The newest loaded message at or before their position (realIds is ascending).
+    let at: number | undefined;
+    for (let i = realIds.length - 1; i >= 0; i--) {
+      if (realIds[i] <= readUpTo) {
+        at = realIds[i];
+        break;
+      }
+    }
+    if (at == null) return; // their position is older than anything loaded
+    result.set(at, [...(result.get(at) ?? []), userId]);
+  });
+  return result;
+}
 
 /**
  * The single entry point for room WebSocket events: the chat state after this event.
@@ -165,12 +250,15 @@ export function chatReducer(state: ChatState, payload: ChatMessagePayload): Chat
   const mentionedMessageIds = mentionedId != null && !state.mentionedMessageIds.has(mentionedId)
     ? new Set(state.mentionedMessageIds).add(mentionedId)
     : state.mentionedMessageIds;
+  const readState = payload.type === 'READ'
+    ? advanceRead(state.readState, payload.userId, payload.lastReadMessageId)
+    : state.readState;
 
   if (messages === state.messages && isAiTyping === state.isAiTyping
-      && mentionedMessageIds === state.mentionedMessageIds) {
+      && mentionedMessageIds === state.mentionedMessageIds && readState === state.readState) {
     return state;
   }
-  return { ...state, messages, isAiTyping, mentionedMessageIds };
+  return { ...state, messages, isAiTyping, mentionedMessageIds, readState };
 }
 
 /** Toast text for room events everyone should hear about, or null. */

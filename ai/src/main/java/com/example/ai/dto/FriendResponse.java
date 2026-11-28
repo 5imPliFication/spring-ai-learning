@@ -9,5 +9,7 @@ public record FriendResponse(
     String friendDisplayName,
     String friendAvatarUrl,
     String status,
-    Instant createdAt
+    Instant createdAt,
+    boolean online,
+    Instant lastSeenAt
 ) {}

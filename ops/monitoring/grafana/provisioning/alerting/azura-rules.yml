@@ -1,0 +1,97 @@
+# Alert rules, visible under Alerting > Alert rules. They notify Grafana's default contact point;
+# add your own (email, Slack, Discord, ...) in the UI or in another provisioning file.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: azura
+    folder: Azura
+    interval: 1m
+    rules:
+      - uid: azura-ai-error-rate
+        title: AI replies failing (over 20%)
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 20% of AI replies failed over the last 10 minutes.
+          description: Check the DeepSeek API key and status, and the backend logs for "AI reply failed".
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >
+                (sum(rate(ai_reply_duration_seconds_count{application="azura", outcome="error"}[10m])) or vector(0))
+                / clamp_min(sum(rate(ai_reply_duration_seconds_count{application="azura"}[10m])), 1e-9)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+
+      - uid: azura-ai-queue-full
+        title: AI queue nearly full (over 80%)
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: The AI request queue is over 80% full; new @ai requests will soon get "busy".
+          description: Raise app.ai.executor.threads / queue-capacity, or look for slow model calls.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >
+                max(ai_executor_queued{application="azura"} / clamp_min(ai_executor_capacity{application="azura"}, 1))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.8] }
+
+      - uid: azura-refresh-reuse
+        title: Refresh token reuse detected
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: A refresh token was replayed after rotation, so its session family was revoked.
+          description: >
+            Usually a stolen cookie (or a client bug). Check the backend log line "Refresh token reuse detected"
+            for the user id, and ask that user to sign out everywhere and change their password.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(increase(auth_refresh_total{application="azura", outcome="reused"}[15m])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }

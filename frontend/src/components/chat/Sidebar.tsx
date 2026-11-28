@@ -2,12 +2,23 @@ import React, { useState, useEffect, useRef } from 'react';
 import type { Room, User, Friend, NotificationMode } from '../../types';
 import { friendApi } from '../../services/api';
 import { Avatar } from '../ui/Avatar';
+import { presenceLabel, seedPresence, usePresence } from '../../services/presence';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { FriendContextMenu } from '../friends/FriendContextMenu';
 import {
   Hash, Plus, LogOut, Search, X, Users, ShieldAlert, Lock, Compass,
-  MessageSquare, EyeOff, AtSign, BellOff, BellRing,
+  EyeOff, AtSign, BellOff, BellRing,
 } from 'lucide-react';
+
+const ICON_BTN = 'p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800';
+const ICON_BTN_SM = 'p-1 rounded text-slate-500 hover:text-slate-100 hover:bg-slate-800';
+
+const SectionHeader: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
+  <div className="flex items-center justify-between px-2 pt-4 pb-1">
+    <h2 className="text-[12px] font-medium text-slate-500">{title}</h2>
+    <div className="flex items-center gap-0.5">{children}</div>
+  </div>
+);
 
 interface SidebarProps {
   user: User;
@@ -128,6 +139,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const loadFriendsPreview = async () => {
     try {
       const data = await friendApi.getFriends();
+      seedPresence(data.map((f) => ({ userId: f.friendId, online: f.online, lastSeenAt: f.lastSeenAt })));
       setFriendsList(data);
     } catch (err) {
       console.error('Failed to load sidebar friends preview:', err);
@@ -152,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   return (
-    <aside className="w-80 h-full bg-slate-900 border-r border-slate-800 flex flex-col flex-shrink-0 select-none">
+    <aside className="w-72 h-full bg-slate-900 border-r border-slate-800 flex flex-col flex-shrink-0 select-none">
       {/* Room notification mode context menu */}
       {roomMenu && (
         <div
@@ -188,195 +200,143 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* User Header */}
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-        <button
-          onClick={onOpenProfile}
-          className="flex items-center gap-3 text-left group hover:opacity-90 transition-opacity"
-        >
-          <Avatar name={user.displayName} src={user.avatarUrl} size="md" />
-          <div className="flex flex-col">
-            <span className="text-sm font-bold text-white tracking-tight group-hover:text-blue-400 transition-colors">
-              {user.displayName}
-            </span>
-            <span className="text-xs text-slate-400 font-mono">@{user.username}</span>
-          </div>
-        </button>
-        {onCloseMobile && (
-          <button
-            onClick={onCloseMobile}
-            className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
-      </div>
-
-      {/* Quick Access Bar */}
-      <div className="p-3 border-b border-slate-800 flex gap-2">
-        <button
-          onClick={onOpenFriends}
-          className="flex-1 py-2 px-3 bg-slate-950/60 hover:bg-slate-800 border border-slate-800/80 rounded-xl text-slate-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
-        >
-          <Users className="w-3.5 h-3.5 text-blue-400" />
-          <span>Friends</span>
-        </button>
-
-        {user?.role?.toUpperCase() === 'ADMIN' && onOpenAdmin && (
-          <button
-            onClick={onOpenAdmin}
-            className="py-2 px-3 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 rounded-xl text-emerald-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
-            title="Admin Dashboard"
-          >
-            <ShieldAlert className="w-3.5 h-3.5 text-emerald-400" />
-          </button>
-        )}
-
-        <NotificationBell onOpenFriends={onOpenFriends} onOpenRoom={onSelectRoom} />
-      </div>
-
-      {/* DEDICATED FRIENDS SIDEBAR CARD */}
-      <div className="p-3 border-b border-slate-800 bg-slate-950/40">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-blue-400" />
-            Friends ({friendsList.length})
-          </span>
-        </div>
-
-        {friendsList.length === 0 ? (
-          <div className="text-center py-2 text-[11px] text-slate-500">
-            brodie got no friends
-          </div>
-        ) : (
-          <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
-            {friendsList.map((f) => {
-              const isLoading = dmLoadingId === f.friendId;
-              return (
-                <button
-                  key={f.id}
-                  onClick={() => handleStartDM(f.friendId)}
-                  onContextMenu={(e) => openFriendMenu(e, f)}
-                  disabled={isLoading}
-                  title={`Message ${f.friendDisplayName}`}
-                  className="w-full flex items-center gap-2 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800/60 transition-colors disabled:opacity-60 disabled:cursor-wait text-left"
-                >
-                  <Avatar name={f.friendDisplayName} src={f.friendAvatarUrl} size="sm" />
-                  <span className="text-xs font-medium text-slate-200 truncate flex-1">
-                    {f.friendDisplayName}
-                  </span>
-                  <MessageSquare className="w-3 h-3 text-blue-400 shrink-0" />
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Rooms Search & Discover */}
-      <div className="p-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Joined Rooms</span>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={onOpenDiscoverRooms}
-              title="Discover & Join Rooms"
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors text-xs font-semibold flex items-center gap-1"
-            >
-              <Compass className="w-3.5 h-3.5 text-blue-400" />
-              <span className="text-[11px]">Discover</span>
+      {/* App header: wordmark, notifications, admin */}
+      <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
+        <span className="text-[15px] font-semibold tracking-tight text-slate-100">Azura</span>
+        <div className="flex items-center gap-1">
+          {user?.role?.toUpperCase() === 'ADMIN' && onOpenAdmin && (
+            <button onClick={onOpenAdmin} title="Admin dashboard" aria-label="Admin dashboard" className={ICON_BTN}>
+              <ShieldAlert className="w-4 h-4" />
             </button>
-            <button
-              onClick={onOpenCreateRoom}
-              title="Create New Room"
-              className="p-1.5 rounded-lg bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 transition-colors text-xs font-semibold flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
+          )}
+          <NotificationBell onOpenFriends={onOpenFriends} onOpenRoom={onSelectRoom} />
+          {onCloseMobile && (
+            <button onClick={onCloseMobile} aria-label="Close menu" className={`md:hidden ${ICON_BTN}`}>
+              <X className="w-4 h-4" />
             </button>
-          </div>
+          )}
         </div>
+      </div>
 
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+      <div className="px-3 pt-3">
+        <label className="relative block">
+          <span className="sr-only">Find a room</span>
+          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search joined rooms..."
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+            placeholder="Find a room"
+            className="w-full bg-slate-950 border border-slate-800 rounded-md pl-8 pr-3 py-1.5 text-[13px] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
           />
-        </div>
+        </label>
       </div>
 
-      {/* Room List (Joined Rooms Only) */}
-      <div className="flex-1 overflow-y-auto px-3 space-y-1">
+      <div className="flex-1 overflow-y-auto px-2 pb-3">
+        {/* Rooms: the main navigation, so they come first */}
+        <SectionHeader title="Rooms">
+          <button onClick={onOpenDiscoverRooms} title="Browse public rooms" aria-label="Browse public rooms" className={ICON_BTN_SM}>
+            <Compass className="w-3.5 h-3.5" />
+          </button>
+          <button onClick={onOpenCreateRoom} title="Create a room" aria-label="Create a room" className={ICON_BTN_SM}>
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </SectionHeader>
         {filteredRooms.length === 0 ? (
-          <div className="text-center py-8 text-slate-500 text-xs px-2">
-            {searchTerm ? 'No joined rooms match your search' : 'You have not joined any rooms yet. Click "Discover" or "+" above!'}
-          </div>
+          <p className="px-2 py-2 text-[12px] leading-relaxed text-slate-500">
+            {searchTerm ? 'No rooms match that name.' : (
+              <>You haven't joined a room yet. <button onClick={onOpenDiscoverRooms} className="text-blue-400 hover:underline">Browse public rooms</button> or <button onClick={onOpenCreateRoom} className="text-blue-400 hover:underline">create one</button>.</>
+            )}
+          </p>
         ) : (
-          filteredRooms.map((room) => {
-            const isActive = room.id === activeRoomId;
-            const isMuted = room.notificationMode === 'MUTED';
-            const isMentionsOnly = room.notificationMode === 'MENTIONS_ONLY';
-            const unread = room.unreadCount ?? 0;
-            const showBadge = !isMuted && unread > 0;
-            return (
-              <button
-                key={room.id}
-                onClick={() => onSelectRoom(room.id)}
-                onContextMenu={(e) => openRoomMenu(e, room)}
-                title={isMuted ? `${room.name} (muted)` : 'Right-click for notification options'}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all text-left ${
-                  isActive
-                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                }`}
-              >
-                <div
-                  className={`w-6 h-6 rounded-lg flex items-center justify-center ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
-                  }`}
+          <ul className="space-y-px">
+            {filteredRooms.map((room) => {
+              const isActive = room.id === activeRoomId;
+              const isMuted = room.notificationMode === 'MUTED';
+              const isMentionsOnly = room.notificationMode === 'MENTIONS_ONLY';
+              const unread = room.unreadCount ?? 0;
+              const showBadge = !isMuted && unread > 0;
+              return (
+                <li key={room.id}>
+                  <button
+                    onClick={() => onSelectRoom(room.id)}
+                    onContextMenu={(e) => openRoomMenu(e, room)}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={isMuted ? `${room.name} (muted)` : 'Right-click for notification options'}
+                    className={`w-full flex items-center gap-2 h-8 px-2 rounded-md text-[13px] text-left ${
+                      isActive
+                        ? 'bg-slate-800 text-slate-50 font-medium'
+                        : showBadge
+                          ? 'text-slate-100 font-medium hover:bg-slate-800/60'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span className="w-4 flex justify-center shrink-0 text-slate-500" aria-hidden>
+                      {room.isPrivate ? <EyeOff className="w-3.5 h-3.5" /> : room.isProtected ? <Lock className="w-3.5 h-3.5" /> : <Hash className="w-3.5 h-3.5" />}
+                    </span>
+                    <span className={`truncate flex-1 ${isMuted && !isActive ? 'opacity-60' : ''}`}>{room.name}</span>
+                    {isMuted && !isActive && <BellOff className="w-3 h-3 text-slate-500 shrink-0" aria-label="Muted" />}
+                    {showBadge && (
+                      <span
+                        aria-label={`${unread} unread${isMentionsOnly ? ' mentions' : ''}`}
+                        className="flex items-center gap-0.5 px-1.5 min-w-[18px] h-[18px] justify-center rounded-full bg-blue-600 text-white text-[10px] font-semibold shrink-0"
+                      >
+                        {isMentionsOnly && <AtSign className="w-2.5 h-2.5" />}
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {/* Direct messages: one entry per friend */}
+        <SectionHeader title="Direct messages">
+          <button onClick={onOpenFriends} title="Friends and requests" aria-label="Friends and requests" className={ICON_BTN_SM}>
+            <Users className="w-3.5 h-3.5" />
+          </button>
+        </SectionHeader>
+        {friendsList.length === 0 ? (
+          <p className="px-2 py-2 text-[12px] leading-relaxed text-slate-500">
+            <button onClick={onOpenFriends} className="text-blue-400 hover:underline">Add a friend</button> to message them directly.
+          </p>
+        ) : (
+          <ul className="space-y-px">
+            {friendsList.map((f) => (
+              <li key={f.id}>
+                <button
+                  onClick={() => handleStartDM(f.friendId)}
+                  onContextMenu={(e) => openFriendMenu(e, f)}
+                  disabled={dmLoadingId === f.friendId}
+                  title={`Message ${f.friendDisplayName}`}
+                  className="w-full flex items-center gap-2 h-8 px-2 rounded-md text-[13px] text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 disabled:opacity-60 disabled:cursor-wait text-left"
                 >
-                  {room.isPrivate ? (
-                    <EyeOff className="w-3 h-3 text-violet-400" />
-                  ) : room.isProtected ? (
-                    <Lock className="w-3 h-3 text-amber-400" />
-                  ) : (
-                    <Hash className="w-3.5 h-3.5" />
-                  )}
-                </div>
-                <span className={`truncate flex-1 ${isMuted && !isActive ? 'opacity-60' : ''}`}>
-                  {room.name}
-                </span>
-                {isMuted && !isActive && (
-                  <BellOff className="w-3 h-3 text-slate-500 shrink-0" />
-                )}
-                {showBadge &&
-                  (isMentionsOnly ? (
-                    <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-violet-500 text-white text-[10px] font-bold shrink-0">
-                      <AtSign className="w-2.5 h-2.5" />
-                      {unread > 99 ? '99+' : unread}
-                    </span>
-                  ) : (
-                    <span className="px-1.5 py-0.5 rounded-full bg-blue-500 text-white text-[10px] font-bold shrink-0 min-w-[20px] text-center">
-                      {unread > 99 ? '99+' : unread}
-                    </span>
-                  ))}
-              </button>
-            );
-          })
+                  <FriendAvatar friend={f} />
+                  <span className="truncate flex-1">{f.friendDisplayName}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
-      {/* Footer */}
-      <div className="p-3 border-t border-slate-800">
+      {/* You: profile and sign out, where people look for them */}
+      <div className="p-2 border-t border-slate-800 flex items-center gap-1">
         <button
-          onClick={onLogout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-red-400 hover:bg-red-500/10 hover:border-red-500/20 text-xs font-medium transition-all"
+          onClick={onOpenProfile}
+          title="Profile and settings"
+          className="flex-1 min-w-0 flex items-center gap-2.5 p-1.5 rounded-md hover:bg-slate-800/60 text-left"
         >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Sign Out</span>
+          <Avatar name={user.displayName} src={user.avatarUrl} size="sm" />
+          <span className="min-w-0 flex flex-col leading-tight">
+            <span className="text-[13px] font-medium text-slate-100 truncate">{user.displayName}</span>
+            <span className="text-[11px] text-slate-500 truncate">@{user.username}</span>
+          </span>
+        </button>
+        <button onClick={onLogout} title="Sign out" aria-label="Sign out" className={ICON_BTN}>
+          <LogOut className="w-4 h-4" />
         </button>
       </div>
       {/* Friend context menu */}
@@ -393,5 +353,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
     </aside>
+  );
+};
+
+
+/** A friend's avatar with a live presence dot. */
+const FriendAvatar: React.FC<{ friend: Friend }> = ({ friend }) => {
+  const presence = usePresence(friend.friendId);
+  return (
+    <span title={presenceLabel(presence) ?? undefined} className="inline-flex shrink-0">
+      <Avatar name={friend.friendDisplayName} src={friend.friendAvatarUrl} size="xxs" online={presence?.online} />
+    </span>
   );
 };

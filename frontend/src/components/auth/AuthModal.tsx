@@ -1,9 +1,34 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Sparkles, User as UserIcon, Lock, Smile, Mail, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { ChatReplay, SCENARIOS } from '../marketing/ChatReplay';
 
-export const AuthModal: React.FC = () => {
-  const [isLogin, setIsLogin] = useState(true);
+const INPUT = 'w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-[14px] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 transition-[border-color,box-shadow]';
+
+const Field: React.FC<{ id: string; label: string; hint?: string; children: React.ReactNode }> = ({ id, label, hint, children }) => (
+  <div>
+    <label htmlFor={id} className="block text-[13px] font-medium text-slate-300 mb-1.5">{label}</label>
+    {children}
+    {hint && <p className="mt-1 text-[12px] text-slate-500">{hint}</p>}
+  </div>
+);
+
+
+/** Smoothly opens or closes extra fields (height via grid rows, so no measuring). */
+const Reveal: React.FC<{ open: boolean; children: React.ReactNode }> = ({ open, children }) => (
+  <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+    aria-hidden={!open}>
+    <div className="overflow-hidden">{children}</div>
+  </div>
+);
+
+export const AuthModal: React.FC<{ initialMode?: 'login' | 'signup' }> = ({ initialMode = 'login' }) => {
+  const navigate = useNavigate();
+  const [isLogin, setIsLogin] = useState(initialMode === 'login');
+  const [scenario, setScenario] = useState(SCENARIOS[0]);
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorKey, setErrorKey] = useState(0);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -34,146 +59,115 @@ export const AuthModal: React.FC = () => {
       console.error('Auth error:', err);
       const msg = err.response?.data?.message || err.message || 'Authentication failed. Please try again.';
       setError(msg.includes('Invalid') ? 'Invalid username or password' : msg);
+      setErrorKey((k) => k + 1); // replays the shake
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const switchMode = (login: boolean) => {
+    setIsLogin(login);
+    setError(null);
+    // Keep the URL in step, except on invite links, which must survive sign-in.
+    if (!window.location.pathname.startsWith('/invite/')) navigate(login ? '/login' : '/signup', { replace: true });
+  };
+
   return (
-    <div className="min-h-screen w-full bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Ambient background glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 left-1/3 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="w-full max-w-md bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-2xl p-8 shadow-2xl shadow-slate-950 relative z-10">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-tr from-blue-600 to-emerald-500 mb-4 shadow-lg shadow-blue-500/20">
-            <Sparkles className="w-6 h-6 text-white" />
+    <div className="min-h-screen w-full bg-slate-950 grid lg:grid-cols-[1fr_minmax(420px,480px)]">
+      <section className="hidden lg:flex flex-col p-12 border-r border-slate-800 bg-slate-900 relative overflow-hidden">
+        <div className="auth-orbit" aria-hidden />
+        <a href="/" className="relative text-[15px] font-semibold tracking-tight text-slate-100 hover:text-white w-fit">Azura</a>
+        <div className="relative my-auto max-w-md w-full">
+          <p className="text-[30px] leading-[1.15] font-semibold tracking-tight text-slate-50 mb-6">
+            Group chat with an assistant that keeps up with the plan.
+          </p>
+          <div role="tablist" aria-label="Examples" className="flex flex-wrap gap-2 mb-7">
+            {SCENARIOS.map((sc) => (
+              <button
+                key={sc.id}
+                role="tab"
+                aria-selected={scenario.id === sc.id}
+                onClick={() => setScenario(sc)}
+                className={`h-8 px-3 rounded-full text-[13px] border transition-colors ${
+                  scenario.id === sc.id
+                    ? 'bg-slate-100 text-slate-900 border-slate-100'
+                    : 'border-slate-700 text-slate-300 hover:border-slate-500 hover:text-slate-100'
+                }`}
+              >
+                {sc.label}
+              </button>
+            ))}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Azura <span className="text-emerald-400">Chat</span>
+          <ChatReplay key={scenario.id} lines={scenario.lines} />
+        </div>
+      </section>
+
+      <main className="flex items-center justify-center p-6">
+        <div className="w-full max-w-sm auth-enter">
+          <a href="/" className="lg:hidden block mb-8 text-[15px] font-semibold tracking-tight text-slate-100">Azura</a>
+          <h1 key={isLogin ? 'in' : 'up'} className="auth-swap text-[24px] font-semibold tracking-tight text-slate-50">
+            {isLogin ? 'Welcome back' : 'Create your account'}
           </h1>
-          <p className="text-slate-400 text-sm mt-1">Real-time conversations powered by AI</p>
-        </div>
+          <p className="mt-1 mb-7 text-[14px] text-slate-400">
+            {isLogin ? 'New here? ' : 'Already have an account? '}
+            <button type="button" onClick={() => switchMode(!isLogin)} className="text-blue-400 hover:text-blue-300 underline-offset-4 hover:underline">
+              {isLogin ? 'Create an account' : 'Sign in'}
+            </button>
+          </p>
 
-        {/* Tab Switcher */}
-        <div className="flex p-1 bg-slate-950/60 rounded-xl mb-6 border border-slate-800">
-          <button
-            type="button"
-            onClick={() => { setIsLogin(true); setError(null); }}
-            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
-              isLogin ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => { setIsLogin(false); setError(null); }}
-            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
-              !isLogin ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Create Account
-          </button>
-        </div>
-
-        {error && (
-          <div className="mb-6 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Username
-            </label>
-            <div className="relative">
-              <UserIcon className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter username"
-                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-              />
-            </div>
-          </div>
-
-          {!isLogin && (
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                Display Name
-              </label>
-              <div className="relative">
-                <Smile className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
-                <input
-                  type="text"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="How others will see you"
-                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                />
-              </div>
+          {error && (
+            <div key={errorKey} role="alert" className="auth-shake mb-5 p-3 rounded-md bg-red-500/10 border border-red-500/25 text-red-300 text-[13px] flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 mt-px shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
-          {!isLogin && (
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                />
+          <form onSubmit={handleSubmit}>
+            <div className="space-y-4">
+              <Field id="auth-username" label="Username">
+                <input id="auth-username" type="text" required autoComplete="username" value={username}
+                  onChange={(e) => setUsername(e.target.value)} className={INPUT} />
+              </Field>
+            </div>
+
+            <Reveal open={!isLogin}>
+              <div className="space-y-4 pt-4">
+                <Field id="auth-display" label="Display name" hint="Shown to people in your rooms.">
+                  <input id="auth-display" type="text" required={!isLogin} disabled={isLogin} autoComplete="name" value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)} className={INPUT} />
+                </Field>
+                <Field id="auth-email" label="Email">
+                  <input id="auth-email" type="email" required={!isLogin} disabled={isLogin} autoComplete="email" value={email}
+                    onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={INPUT} />
+                </Field>
               </div>
-            </div>
-          )}
+            </Reveal>
 
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={isLogin ? 'Enter password' : 'Min 6 characters'}
-                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-              />
+            <div className="pt-4">
+              <Field id="auth-password" label="Password" hint={isLogin ? undefined : 'At least 6 characters.'}>
+                <div className="relative">
+                  <input id="auth-password" type={showPassword ? 'text' : 'password'} required value={password}
+                    autoComplete={isLogin ? 'current-password' : 'new-password'}
+                    onChange={(e) => setPassword(e.target.value)} className={`${INPUT} pr-10`} />
+                  <button type="button" onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-slate-500 hover:text-slate-200">
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </Field>
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full mt-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-medium py-3 px-4 rounded-xl shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSubmitting ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
-            ) : (
-              <>
-                <span>{isLogin ? 'Sign In' : 'Create Account'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-      </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full h-10 mt-6 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-[14px] font-medium rounded-md flex items-center justify-center gap-2 transition-[background-color,transform] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" aria-label="Working" /> : isLogin ? 'Sign in' : 'Create account'}
+            </button>
+          </form>
+        </div>
+      </main>
     </div>
   );
 };

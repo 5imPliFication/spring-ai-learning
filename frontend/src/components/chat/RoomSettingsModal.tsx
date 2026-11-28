@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import type { Room, User, RoomMember, NotificationMode } from '../../types';
 import { roomApi } from '../../services/api';
 import { Avatar } from '../ui/Avatar';
+import { presenceLabel, seedPresence, usePresence } from '../../services/presence';
 import { UserProfileCard } from '../profile/UserProfileCard';
 import {
   X, Trash2, Settings, UserMinus, AlertTriangle, Pencil, Lock, Users, KeyRound, Unlock,
@@ -75,6 +76,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
     setIsMembersLoading(true);
     try {
       const data = await roomApi.getMembers(room.id);
+      seedPresence(data);
       setMembers(data);
     } catch (err: any) {
       setErrorMsg(err.response?.data?.message || 'Failed to load members');
@@ -264,7 +266,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
 
         <h2 className="text-xl font-bold text-white tracking-tight mb-1 flex items-center gap-2">
           <Settings className="w-5 h-5 text-blue-400" />
-          Room Settings
+          Room settings
         </h2>
         <p className="text-slate-400 text-xs mb-4">Manage <span className="text-white font-semibold">{room.name}</span></p>
 
@@ -273,7 +275,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
             <div className="flex-1">
               <h4 className="text-xs font-bold text-violet-300 flex items-center gap-1.5">
                 <Link2 className="w-3.5 h-3.5" />
-                Private Room Invite Link
+                Private room invite link
               </h4>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 Anyone with this link can join this room.
@@ -284,7 +286,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
               className="px-3 py-2 bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors"
             >
               <Copy className="w-3.5 h-3.5" />
-              <span>Copy Link</span>
+              <span>Copy link</span>
             </button>
           </div>
         )}
@@ -323,8 +325,8 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
               {section === 'general' && (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                      Room Name
+                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                      Room name
                     </label>
                     <form onSubmit={handleRename} className="flex gap-2">
                       <input
@@ -347,7 +349,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                   <div className="bg-red-500/5 border border-red-500/10 rounded-2xl p-4">
                     <div className="flex items-center gap-2 mb-2">
                       <AlertTriangle className="w-4 h-4 text-red-400" />
-                      <h4 className="text-sm font-bold text-red-400">Delete Room</h4>
+                      <h4 className="text-sm font-bold text-red-400">Delete room</h4>
                     </div>
                     <p className="text-xs text-slate-400 mb-4">
                       This action will delete the room and all its messages.
@@ -359,7 +361,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                           onClick={handleDeleteRoom}
                           className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-red-600/20"
                         >
-                          Confirm Delete
+                          Confirm delete
                         </button>
                         <button
                           onClick={() => setShowDeleteConfirm(false)}
@@ -374,7 +376,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                         className="w-full py-2.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
-                        <span>Delete Room</span>
+                        <span>Delete room</span>
                       </button>
                     )}
                   </div>
@@ -392,8 +394,8 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                         </p>
                       </div>
                       <form onSubmit={handleSetPassword} className="space-y-1.5">
-                        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                          Change Password
+                        <label className="block text-xs font-semibold text-slate-400">
+                          Change password
                         </label>
                         <div className="flex gap-2">
                           <input
@@ -418,14 +420,14 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                         className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-amber-600/10 hover:bg-amber-600/20 border border-amber-500/20 text-amber-400 text-xs font-semibold rounded-xl transition-colors disabled:opacity-50"
                       >
                         <Unlock className="w-3.5 h-3.5" />
-                        Remove Password Protection
+                        Remove password protection
                       </button>
                     </>
                   ) : (
                     <form onSubmit={handleSetPassword} className="space-y-1.5">
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                      <label className="block text-xs font-semibold text-slate-400 flex items-center gap-1.5">
                         <KeyRound className="w-3.5 h-3.5" />
-                        Enable Password Protection
+                        Enable password protection
                       </label>
                       <div className="flex gap-2">
                         <input
@@ -496,22 +498,24 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                           className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80"
                         >
                           <div className="flex items-center gap-2.5 min-w-0 cursor-pointer" onClick={() => setViewingUserId(m.userId)}>
-                            <Avatar name={m.displayName} src={m.avatarUrl} size="sm" />
+                            <MemberAvatar member={m} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-semibold text-white truncate hover:underline">{m.displayName}</span>
                                 {isOwnerRow && (
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold uppercase tracking-wide">
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold">
                                     Owner
                                   </span>
                                 )}
                                 {isSelf && (
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-bold uppercase tracking-wide">
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-bold">
                                     You
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[10px] text-slate-400 font-mono truncate">@{m.username}</span>
+                              <span className="text-[10px] text-slate-400 font-mono truncate">
+                                @{m.username} <MemberStatus userId={m.userId} />
+                              </span>
                             </div>
                           </div>
                           {canKick && (
@@ -535,7 +539,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                             onClick={handleLeaveRoom}
                             className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl"
                           >
-                            Confirm Leave
+                            Confirm leave
                           </button>
                           <button
                             onClick={() => setShowLeaveConfirm(false)}
@@ -550,7 +554,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                           className="w-full py-2.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
                         >
                           <LogOut className="w-4 h-4" />
-                          <span>Leave Room</span>
+                          <span>Leave room</span>
                         </button>
                       )}
                     </div>
@@ -565,4 +569,15 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
       )}
     </div>
   );
+};
+
+
+const MemberAvatar: React.FC<{ member: RoomMember }> = ({ member }) => {
+  const presence = usePresence(member.userId);
+  return <Avatar name={member.displayName} src={member.avatarUrl} size="sm" online={presence?.online} />;
+};
+
+const MemberStatus: React.FC<{ userId: string }> = ({ userId }) => {
+  const label = presenceLabel(usePresence(userId));
+  return label ? <span className="font-sans text-slate-500">· {label}</span> : null;
 };

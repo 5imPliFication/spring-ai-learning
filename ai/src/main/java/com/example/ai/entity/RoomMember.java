@@ -27,6 +27,13 @@ public class RoomMember {
     @Column(name = "joined_at", updatable = false)
     private Instant joinedAt;
 
+    /** Read receipts: the newest message this member has seen here. Written only by advanceReadCursor. */
+    @Column(name = "last_read_message_id", insertable = false, updatable = false)
+    private Long lastReadMessageId;
+
+    @Column(name = "last_read_at", insertable = false, updatable = false)
+    private Instant lastReadAt;
+
     @PrePersist
     void prePersist() {
         if (joinedAt == null) joinedAt = Instant.now();

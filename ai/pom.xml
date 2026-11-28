@@ -56,6 +56,29 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-deepseek</artifactId>
         </dependency>
+        <!-- Local embeddings (all-MiniLM-L6-v2) for long-term room memory, run by OnnxTextEmbedder with ONNX
+             Runtime and the HuggingFace tokenizer. Used for its bundled tokenizer.json and those two libraries;
+             DJL's PyTorch engine is excluded because it would download libtorch (hundreds of MB) at runtime. -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-transformers</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>ai.djl.pytorch</groupId>
+                    <artifactId>pytorch-engine</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>ai.djl</groupId>
+                    <artifactId>model-zoo</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- DJL brings commons-compress without commons-lang3, which then wins over Testcontainers' copy;
+             both need lang3 at runtime. Version managed by Spring Boot. -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-mcp-client</artifactId>
@@ -128,6 +151,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- /actuator/prometheus, scraped by ops/monitoring (Prometheus + Grafana) -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
 
         <!-- Rate limiting (in-memory token buckets) -->

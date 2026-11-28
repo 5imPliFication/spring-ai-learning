@@ -8,5 +8,7 @@ public record RoomMemberResponse(
     String displayName,
     String avatarUrl,
     String role,
-    Instant joinedAt
+    Instant joinedAt,
+    boolean online,
+    Instant lastSeenAt
 ) {}

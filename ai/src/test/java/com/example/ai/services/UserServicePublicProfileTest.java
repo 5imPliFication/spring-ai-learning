@@ -60,7 +60,7 @@ class UserServicePublicProfileTest {
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userRepository, passwordEncoder, mediaService);
+        userService = new UserService(userRepository, passwordEncoder, mediaService, org.mockito.Mockito.mock(RefreshTokenService.class));
         lenient().when(userRepository.findById("user-1")).thenReturn(Optional.of(baseUser()));
     }
 

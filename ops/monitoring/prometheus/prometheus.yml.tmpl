@@ -1,0 +1,15 @@
+# Rendered at container start (see docker-compose.yml): __METRICS_TARGET__ and __APP_ENV__ are replaced.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: azura-backend
+    metrics_path: /actuator/prometheus
+    authorization:
+      type: Bearer
+      credentials_file: /tmp/metrics-token
+    static_configs:
+      - targets: ["__METRICS_TARGET__"]
+        labels:
+          deployment: __APP_ENV__

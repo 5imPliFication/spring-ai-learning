@@ -10,6 +10,8 @@ interface MessageInputProps {
   replyingTo?: Message | null;
   onCancelReply?: () => void;
   members?: RoomMember[];
+  /** Shown in the placeholder ("Message Weekend trip"). */
+  roomName?: string;
 }
 
 const MAX_INPUT_HEIGHT = 128;
@@ -29,6 +31,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({
   replyingTo = null,
   onCancelReply,
   members = [],
+  roomName,
 }) => {
   const [content, setContent] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -217,12 +220,12 @@ export const MessageInput: React.FC<MessageInputProps> = ({
     (content.trim().length > 0 || !!selectedFile);
 
   return (
-    <div className="p-4 bg-slate-900/80 border-t border-slate-800 flex-shrink-0">
+    <div className="px-4 pb-4 pt-2 flex-shrink-0">
       {/* Mention Autocomplete */}
       {mentionState && mentionCandidates.length > 0 && (
         <div className="relative mb-1">
           <div className="absolute bottom-1 left-0 z-20 w-full sm:w-80 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden">
-            <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-800 flex items-center gap-1.5">
+            <div className="px-3 py-1.5 text-[10px] font-bold text-slate-500 border-b border-slate-800 flex items-center gap-1.5">
               <AtSign className="w-3 h-3" />
               Members
             </div>
@@ -319,18 +322,13 @@ export const MessageInput: React.FC<MessageInputProps> = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="flex items-end gap-2">
-        <button
-          type="button"
-          onClick={insertAiTag}
-          title="Tag Azura AI"
-          className="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center gap-1 transition-all flex-shrink-0 mb-1"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">@ai</span>
-        </button>
-
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-lg border border-slate-700 bg-slate-950 focus-within:border-blue-500"
+      >
+        <label htmlFor="composer" className="sr-only">Message</label>
         <textarea
+          id="composer"
           ref={textareaRef}
           rows={1}
           value={content}
@@ -343,8 +341,8 @@ export const MessageInput: React.FC<MessageInputProps> = ({
           onKeyDown={handleKeyDown}
           onBlur={() => setTimeout(closeMentionMenu, 120)}
           disabled={disabled || isUploading}
-          placeholder="Type a message... (@ to tag members, @ai to ask Azura) — Shift+Enter for a new line"
-          className="[scrollbar-width:none] flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors disabled:opacity-50 resize-none overflow-y-auto max-h-32 leading-relaxed"
+          placeholder={roomName ? `Message ${roomName}` : 'Write a message'}
+          className="[scrollbar-width:none] block w-full bg-transparent px-3.5 pt-3 pb-1 text-[14px] text-slate-100 placeholder-slate-500 focus:outline-none disabled:opacity-50 resize-none overflow-y-auto max-h-40 leading-relaxed"
         />
 
         <input
@@ -354,23 +352,36 @@ export const MessageInput: React.FC<MessageInputProps> = ({
           onChange={handleFileSelect}
           className="hidden"
         />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={disabled || isUploading}
-          title="Attach file"
-          className="p-3 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl flex items-center justify-center transition-all disabled:opacity-50 flex-shrink-0 mb-1"
-        >
-          <Paperclip className="w-4 h-4" />
-        </button>
-
-        <button
-          type="submit"
-          disabled={!canSend}
-          className="p-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl shadow-lg shadow-blue-600/20 flex items-center justify-center transition-all disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 mb-1"
-        >
-          {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-        </button>
+        <div className="flex items-center gap-1 px-1.5 pb-1.5">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={disabled || isUploading}
+            title="Attach a file"
+            aria-label="Attach a file"
+            className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Paperclip className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={insertAiTag}
+            title="Adds @ai so Azura replies to this message"
+            className="h-7 px-2 rounded-md text-[12px] text-emerald-300 hover:bg-emerald-500/10 flex items-center gap-1.5"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Ask Azura
+          </button>
+          <span className="ml-auto mr-2 hidden sm:inline text-[11px] text-slate-500">Shift + Enter for a new line</span>
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Send"
+            className="ml-auto sm:ml-0 h-7 w-8 rounded-md bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+          >
+            {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </form>
     </div>
   );

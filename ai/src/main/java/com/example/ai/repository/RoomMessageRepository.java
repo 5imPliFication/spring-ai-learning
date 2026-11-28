@@ -13,7 +13,12 @@ public interface RoomMessageRepository extends JpaRepository<RoomMessage, Long> 
     List<RoomMessage> findByRoomIdAndDeletedAtIsNullOrderByCreatedAtAsc(String roomId);
     List<RoomMessage> findByRoomIdAndDeletedAtIsNullOrderByCreatedAtDesc(String roomId, Pageable pageable);
     List<RoomMessage> findTop200ByRoomIdAndDeletedAtIsNullOrderByCreatedAtDesc(String roomId);
-    List<RoomMessage> findTop200ByRoomIdOrderByCreatedAtDesc(String roomId);
+
+    /** Newest-first page of a room's messages (deleted ones included, shown as tombstones). */
+    List<RoomMessage> findByRoomIdOrderByIdDesc(String roomId, Pageable pageable);
+
+    /** Newest-first page of messages older than {@code beforeId}: the cursor for "load older". */
+    List<RoomMessage> findByRoomIdAndIdLessThanOrderByIdDesc(String roomId, Long beforeId, Pageable pageable);
 
     long countByCreatedAtGreaterThanEqualAndDeletedAtIsNull(Instant since);
 

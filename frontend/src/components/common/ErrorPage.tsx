@@ -49,7 +49,7 @@ export const ErrorPage: React.FC<ErrorPageProps> = ({ error, onClearError }) => 
               className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm rounded-xl shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2 transition-all"
             >
               <LogIn className="w-4 h-4" />
-              <span>Sign In Again</span>
+              <span>Sign in again</span>
             </button>
           ) : (
             <button
@@ -66,7 +66,7 @@ export const ErrorPage: React.FC<ErrorPageProps> = ({ error, onClearError }) => 
             className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-sm rounded-xl border border-slate-700 flex items-center justify-center gap-2 transition-all"
           >
             <RefreshCw className="w-4 h-4" />
-            <span>Reload Page</span>
+            <span>Reload page</span>
           </button>
         </div>
       </div>
