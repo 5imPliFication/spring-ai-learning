@@ -189,8 +189,11 @@ export const roomApi = {
     return res.data;
   },
 
-  getMessages: async (roomId: string): Promise<Message[]> => {
-    const res = await apiClient.get<Message[]>(`/rooms/${roomId}/messages`);
+  /** One page of history, oldest first. Pass {@code before} (the oldest loaded id) to page further back. */
+  getMessages: async (roomId: string, opts: { before?: number; limit?: number } = {}): Promise<Message[]> => {
+    const res = await apiClient.get<Message[]>(`/rooms/${roomId}/messages`, {
+      params: { before: opts.before, limit: opts.limit },
+    });
     return res.data;
   },
 

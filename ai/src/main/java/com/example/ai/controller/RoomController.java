@@ -58,8 +58,10 @@ public class RoomController {
 
     @GetMapping("/{roomId}/messages")
     public ResponseEntity<List<MessageResponse>> getMessages(@PathVariable String roomId,
+                                                             @RequestParam(required = false) Long before,
+                                                             @RequestParam(required = false) Integer limit,
                                                              @AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(roomService.getMessages(roomId, user));
+        return ResponseEntity.ok(roomService.getMessages(roomId, user, before, limit));
     }
 
     @GetMapping("/{roomId}/members")

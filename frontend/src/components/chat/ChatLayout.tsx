@@ -19,7 +19,10 @@ import { FriendsModal } from '../friends/FriendsModal';
 import { AdminDashboard } from '../admin/AdminDashboard';
 import { ErrorPage } from '../common/ErrorPage';
 import { MessageSquare, Sparkles } from 'lucide-react';
-import { chatReducer, initialChatState, toastForEvent, type ChatState } from './chatEvents';
+import {
+  chatReducer, initialChatState, toastForEvent, type ChatState,
+  HISTORY_PAGE_SIZE, oldestLoadedId, prependHistory, withInitialHistory,
+} from './chatEvents';
 import { Toast, type ToastData } from '../common/Toast';
 
 export const ChatLayout: React.FC = () => {
@@ -32,7 +35,10 @@ export const ChatLayout: React.FC = () => {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   // Messages, AI typing and mention highlights all change together on WebSocket events (see chatReducer).
   const [chat, setChat] = useState<ChatState>(() => initialChatState(user?.id));
-  const { messages, isAiTyping, mentionedMessageIds } = chat;
+  const { messages, isAiTyping, mentionedMessageIds, hasMoreHistory } = chat;
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const loadingOlderRef = useRef(false);
+  const activeRoomIdRef = useRef<string | null>(null);
   const setMessages = useCallback((update: Message[] | ((prev: Message[]) => Message[])) => {
     setChat((c) => ({ ...c, messages: typeof update === 'function' ? update(c.messages) : update }));
   }, []);
@@ -145,14 +151,16 @@ export const ChatLayout: React.FC = () => {
 
   const executeJoinRoom = useCallback(async (roomId: string, password?: string) => {
     setActiveRoomId(roomId);
+    activeRoomIdRef.current = roomId;
     setIsMobileSidebarOpen(false);
     setChat((c) => ({ ...c, isAiTyping: false }));
 
     try {
       await roomApi.joinRoom(roomId, password);
       await fetchJoinedRooms();
-      const history = await roomApi.getMessages(roomId);
-      setChat((c) => ({ ...c, messages: history, mentionedMessageIds: new Set() }));
+      const history = await roomApi.getMessages(roomId, { limit: HISTORY_PAGE_SIZE });
+      if (activeRoomIdRef.current !== roomId) return; // switched rooms meanwhile
+      setChat((c) => withInitialHistory(c, history));
       setReplyingTo(null);
       clearRoomDelta(roomId);
       roomApi.markRoomRead(roomId).catch((err) =>
@@ -177,6 +185,25 @@ export const ChatLayout: React.FC = () => {
       throw err;
     }
   }, [fetchJoinedRooms, handleIncomingWebSocketMessage, clearRoomDelta]);
+
+  const loadOlderMessages = useCallback(async () => {
+    const roomAtRequest = activeRoomIdRef.current;
+    const before = oldestLoadedId(messages);
+    if (!roomAtRequest || before == null || !hasMoreHistory || loadingOlderRef.current) return;
+    loadingOlderRef.current = true;
+    setIsLoadingOlder(true);
+    try {
+      const page = await roomApi.getMessages(roomAtRequest, { before, limit: HISTORY_PAGE_SIZE });
+      // The user may have switched rooms while this was in flight; that page belongs to the old room.
+      if (activeRoomIdRef.current !== roomAtRequest) return;
+      setChat((c) => prependHistory(c, page));
+    } catch (err) {
+      console.error('Failed to load older messages:', err);
+    } finally {
+      loadingOlderRef.current = false;
+      setIsLoadingOlder(false);
+    }
+  }, [messages, hasMoreHistory]);
 
   const handleSelectRoom = (roomId: string) => {
     navigate(`/rooms/${roomId}`);
@@ -259,6 +286,7 @@ export const ChatLayout: React.FC = () => {
     if (subscribedRoomRef.current === deletedId) subscribedRoomRef.current = null;
     if (activeRoomId === deletedId) {
       setActiveRoomId(null);
+      activeRoomIdRef.current = null;
       setMessages([]);
       navigate('/');
     }
@@ -357,6 +385,9 @@ export const ChatLayout: React.FC = () => {
               currentUserRole={currentUser.role}
               members={roomMembers}
               mentionedMessageIds={mentionedMessageIds}
+              hasMoreHistory={hasMoreHistory}
+              isLoadingOlder={isLoadingOlder}
+              onLoadOlder={loadOlderMessages}
               onReply={setReplyingTo}
               onDelete={handleDeleteMessage}
               friends={friendsList}

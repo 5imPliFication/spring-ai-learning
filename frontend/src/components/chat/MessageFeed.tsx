@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Message, RoomMember, Friend } from '../../types';
 import { MessageItem } from './MessageItem';
 import { Avatar } from '../ui/Avatar';
-import { MessageSquare, Sparkles } from 'lucide-react';
+import { Loader2, MessageSquare, Sparkles } from 'lucide-react';
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
@@ -14,12 +14,19 @@ interface MessageFeedProps {
   currentUserRole?: string;
   members?: RoomMember[];
   mentionedMessageIds?: Set<number>;
+  /** Older history exists; scrolling near the top calls onLoadOlder. */
+  hasMoreHistory?: boolean;
+  isLoadingOlder?: boolean;
+  onLoadOlder?: () => void;
   onReply?: (message: Message) => void;
   onDelete?: (messageId: number) => void;
   friends?: Friend[];
   onViewProfile?: (userId: string) => void;
   onUnfriend?: (friendId: string) => void;
 }
+
+/** Start loading the previous page this close (px) to the top, so it's usually there before the reader is. */
+const LOAD_OLDER_THRESHOLD_PX = 200;
 
 interface GroupedMessage extends Message {
   isFirstInGroup: boolean;
@@ -50,6 +57,9 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
   currentUserRole,
   members = [],
   mentionedMessageIds,
+  hasMoreHistory = false,
+  isLoadingOlder = false,
+  onLoadOlder,
   onReply,
   onDelete,
   friends = [],
@@ -65,13 +75,53 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
   // history isn't yanked back down by every streamed update.
   const containerRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
+
+  const maybeLoadOlder = () => {
+    const el = containerRef.current;
+    if (!el || !hasMoreHistory || isLoadingOlder || !onLoadOlder) return;
+    if (el.scrollTop < LOAD_OLDER_THRESHOLD_PX) onLoadOlder();
+  };
+
   const handleScroll = () => {
     const el = containerRef.current;
     if (!el) return;
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    maybeLoadOlder();
+  };
+
+  // When older messages are prepended, keep what the reader was looking at in place:
+  // grow scrollTop by exactly the height that was added above it. Runs before paint, so nothing jumps.
+  const prevEdgesRef = useRef<{ firstId?: number; lastId?: number; scrollHeight: number; scrollTop: number }>({
+    scrollHeight: 0,
+    scrollTop: 0,
+  });
+  const prependedRef = useRef(false);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    const prev = prevEdgesRef.current;
+    const firstId = messages[0]?.id;
+    const lastId = messages[messages.length - 1]?.id;
+    prependedRef.current = !!el && prev.firstId != null && firstId !== prev.firstId && lastId === prev.lastId
+      && messages.some((m) => m.id === prev.firstId);
+    if (el && prependedRef.current) {
+      el.scrollTop = prev.scrollTop + (el.scrollHeight - prev.scrollHeight);
+    }
+    prevEdgesRef.current = {
+      firstId,
+      lastId,
+      scrollHeight: el?.scrollHeight ?? 0,
+      scrollTop: el?.scrollTop ?? 0,
+    };
+  });
+
+  // Record the scroll position continuously so the prepend math uses the value from just before the update.
+  const recordScroll = () => {
+    const el = containerRef.current;
+    if (el) prevEdgesRef.current = { ...prevEdgesRef.current, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop };
   };
 
   useEffect(() => {
+    if (prependedRef.current) return; // older history, not a new message: don't autoscroll
     const last = messages[messages.length - 1];
     const sentByMe = last?.senderId === currentUserId && !last?.streaming;
     if (!stickToBottomRef.current && !sentByMe) return;
@@ -79,6 +129,12 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
     bottomRef.current?.scrollIntoView({ behavior: last?.streaming ? 'auto' : 'smooth' });
     stickToBottomRef.current = true;
   }, [messages, isAiTyping, currentUserId]);
+
+  // A first page that doesn't fill the screen can't be scrolled, so fetch more until it does (or history ends).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (el && el.scrollHeight <= el.clientHeight) maybeLoadOlder();
+  });
 
   if (messages.length === 0) {
     return (
@@ -95,7 +151,20 @@ export const MessageFeed: React.FC<MessageFeedProps> = ({
   }
 
   return (
-    <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-6">
+    <div
+      ref={containerRef}
+      onScroll={() => { handleScroll(); recordScroll(); }}
+      className="flex-1 overflow-y-auto p-6"
+      data-testid="message-feed"
+    >
+      {isLoadingOlder && (
+        <div className="flex justify-center py-2 text-slate-500" role="status" aria-label="Loading older messages">
+          <Loader2 className="w-4 h-4 animate-spin" />
+        </div>
+      )}
+      {!hasMoreHistory && messages.length > 0 && onLoadOlder && (
+        <p className="text-center text-[11px] text-slate-600 py-2">Beginning of conversation</p>
+      )}
       {grouped.map((msg, i) => {
         const canDelete =
           msg.senderId === currentUserId ||

@@ -63,21 +63,32 @@ public class ChatWebSocketController {
                 ? mentionService.extractMentionedUserIds(roomId, senderId, message.content())
                 : Set.of();
 
+        // Only replies to messages in this same room; anything else would leak another room's text into the preview.
+        RoomMessage replyTo = message.replyToId() == null ? null
+                : roomMessageRepository.findById(message.replyToId())
+                        .filter(m -> roomId.equals(m.getRoomId()))
+                        .orElse(null);
+        Long replyToId = replyTo != null ? replyTo.getId() : null;
+
         RoomMessage msg = RoomMessage.builder()
                 .roomId(roomId)
                 .senderId(senderId)
                 .content(message.content())
                 .messageType(messageType)
                 .mediaUrl(message.mediaUrl())
-                .replyToId(message.replyToId())
+                .replyToId(replyToId)
                 .build();
         roomMessageRepository.save(msg);
         mentionService.saveMentions(msg, mentionedUserIds);
 
-        messagingTemplate.convertAndSend("/topic/room/" + roomId,
-                ChatMessage.chatMedia(msg.getId(), senderId, senderName, message.content(),
-                        messageType, message.mediaUrl(), message.replyToId(),
-                        List.copyOf(mentionedUserIds)));
+        ChatMessage outgoing = ChatMessage.chatMedia(msg.getId(), senderId, senderName, message.content(),
+                messageType, message.mediaUrl(), replyToId, List.copyOf(mentionedUserIds));
+        if (replyTo != null) {
+            outgoing = outgoing.withReplyPreview(
+                    userRepository.findById(replyTo.getSenderId()).map(User::getDisplayName).orElse("Unknown"),
+                    replyPreviewText(replyTo));
+        }
+        messagingTemplate.convertAndSend("/topic/room/" + roomId, outgoing);
 
         Room room = roomRepository.findById(roomId).orElse(null);
 
@@ -107,6 +118,18 @@ public class ChatWebSocketController {
         if (AzuraReplyService.mentionsAi(message.content())) {
             azuraReplyService.requestReply(roomId, senderId, room != null ? room.getName() : null);
         }
+    }
+
+    /** What a reply shows of its original: nothing if deleted, else its text, else a media label. */
+    static String replyPreviewText(RoomMessage original) {
+        if (original.getDeletedAt() != null) return null;
+        if (original.getContent() != null && !original.getContent().isBlank()) return original.getContent();
+        if (original.getMediaUrl() == null) return null;
+        return switch (original.getMessageType() == null ? "" : original.getMessageType()) {
+            case "IMAGE" -> "[Image]";
+            case "AUDIO" -> "[Audio]";
+            default -> "[File]";
+        };
     }
 
     private void fanOutGroupNotifications(Room room, String roomId, String senderId, String senderName,

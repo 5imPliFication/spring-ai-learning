@@ -33,8 +33,9 @@ export function toMessage(payload: ChatMessagePayload, existing: Message[]): Mes
     mediaUrl: payload.mediaUrl || undefined,
     createdAt: payload.timestamp || new Date().toISOString(),
     replyToId: payload.replyToId ?? undefined,
-    replyToSenderName: replyMsg?.senderName,
-    replyToContent: replyMsg?.deleted ? undefined : (replyMsg?.content || mediaLabel(replyMsg)),
+    replyToSenderName: payload.replyToSenderName ?? replyMsg?.senderName,
+    replyToContent: payload.replyToContent
+      ?? (replyMsg?.deleted ? undefined : (replyMsg?.content || mediaLabel(replyMsg))),
     deleted: false,
     actionCard: payload.actionCard,
   };
@@ -145,6 +146,8 @@ export interface ChatState {
   mentionedMessageIds: Set<number>;
   /** The viewer; needed to tell whether a message mentions them. */
   currentUserId?: string;
+  /** Whether older history exists on the server beyond what's loaded. */
+  hasMoreHistory: boolean;
 }
 
 export const initialChatState = (currentUserId?: string): ChatState => ({
@@ -152,7 +155,38 @@ export const initialChatState = (currentUserId?: string): ChatState => ({
   isAiTyping: false,
   mentionedMessageIds: new Set(),
   currentUserId,
+  hasMoreHistory: false,
 });
+
+/** Messages per history page; must match what the client requests. */
+export const HISTORY_PAGE_SIZE = 50;
+
+/** The id to pass as {@code before} when loading the page older than what's loaded (temp stream ids are negative). */
+export function oldestLoadedId(messages: Message[]): number | undefined {
+  for (const m of messages) {
+    if (m.id > 0) return m.id;
+  }
+  return undefined;
+}
+
+/**
+ * State after a page of older history arrives (oldest first). Skips messages already present, which can happen
+ * when a live event raced the request, and marks the start of the room when the page came back short.
+ */
+export function prependHistory(state: ChatState, page: Message[], pageSize = HISTORY_PAGE_SIZE): ChatState {
+  const known = new Set(state.messages.map((m) => m.id));
+  const older = page.filter((m) => !known.has(m.id));
+  return {
+    ...state,
+    messages: older.length ? [...older, ...state.messages] : state.messages,
+    hasMoreHistory: page.length >= pageSize,
+  };
+}
+
+/** State for a freshly opened room's newest page. */
+export function withInitialHistory(state: ChatState, page: Message[], pageSize = HISTORY_PAGE_SIZE): ChatState {
+  return { ...state, messages: page, mentionedMessageIds: new Set(), hasMoreHistory: page.length >= pageSize };
+}
 
 /**
  * The single entry point for room WebSocket events: the chat state after this event.

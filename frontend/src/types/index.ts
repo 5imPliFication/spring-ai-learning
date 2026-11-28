@@ -102,6 +102,9 @@ export interface ChatMessagePayload {
   mentionedUserIds?: string[];
   actionCard?: CalendarActionCard;
   streamId?: string;
+  /** Reply preview resolved by the server (the original may be older than the loaded history). */
+  replyToSenderName?: string | null;
+  replyToContent?: string | null;
 }
 
 export interface Friend {
