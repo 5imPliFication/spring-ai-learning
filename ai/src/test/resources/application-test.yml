@@ -12,7 +12,14 @@ spring:
       client:
         enabled: false
 
+management:
+  server:
+    # Random, so several cached test contexts with real servers don't fight over 9091.
+    port: 0
+
 app:
+  metrics:
+    token: test-metrics-token
   presence:
     offline-grace: 300ms
   jwt:

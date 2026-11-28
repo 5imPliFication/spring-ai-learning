@@ -28,6 +28,9 @@ public class SecurityConfig {
     private final AllowedOrigins allowedOrigins;
     private final RateLimitService rateLimitService;
 
+    @org.springframework.beans.factory.annotation.Value("${app.metrics.token:}")
+    private String metricsToken;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
@@ -36,7 +39,9 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/auth/**").permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/livez", "/readyz").permitAll()
+                        // Bearer METRICS_TOKEN, checked by MetricsTokenFilter (and only served on the management port)
+                        .requestMatchers("/actuator/prometheus").permitAll()
                         .requestMatchers("/api/v1/oauth/google/callback").permitAll()
                         .requestMatchers("/ws-chat/**").permitAll()
                         .requestMatchers("/", "/index.html", "/css/**", "/js/**", "/favicon.ico").permitAll()
@@ -45,6 +50,7 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(new AuthRateLimitFilter(rateLimitService), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new MetricsTokenFilter(metricsToken), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 

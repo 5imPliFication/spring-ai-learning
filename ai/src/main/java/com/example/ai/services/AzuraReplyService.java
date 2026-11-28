@@ -11,6 +11,11 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -39,6 +44,7 @@ public class AzuraReplyService {
     private final RoomPresenceTracker roomPresenceTracker;
     private final RoomNotificationSettingsService notificationSettingsService;
     private final NotificationService notificationService;
+    private final MeterRegistry meters;
 
     /** Send an update at least this often while text is arriving... */
     private static final Duration FLUSH_INTERVAL = Duration.ofMillis(75);
@@ -62,7 +68,8 @@ public class AzuraReplyService {
                              @Qualifier(AiExecutorConfig.AI_EXECUTOR) TaskExecutor aiExecutor,
                              RoomPresenceTracker roomPresenceTracker,
                              RoomNotificationSettingsService notificationSettingsService,
-                             NotificationService notificationService) {
+                             NotificationService notificationService,
+                             MeterRegistry meters) {
         this.messagingTemplate = messagingTemplate;
         this.azuraService = azuraService;
         this.rateLimitService = rateLimitService;
@@ -70,6 +77,21 @@ public class AzuraReplyService {
         this.roomPresenceTracker = roomPresenceTracker;
         this.notificationSettingsService = notificationSettingsService;
         this.notificationService = notificationService;
+        this.meters = meters;
+        if (aiExecutor instanceof ThreadPoolTaskExecutor pool) {
+            Gauge.builder("ai.executor.active", pool, ThreadPoolTaskExecutor::getActiveCount)
+                    .description("AI replies being generated right now").register(meters);
+            Gauge.builder("ai.executor.queued", pool, p -> p.getThreadPoolExecutor().getQueue().size())
+                    .description("AI replies waiting for a free thread").register(meters);
+            Gauge.builder("ai.executor.capacity", pool, p -> p.getQueueCapacity())
+                    .description("Queue size at which new AI requests are rejected").register(meters);
+        }
+    }
+
+    /** {@code ai.requests.rejected{reason=rate_limited|busy}}: requests that got a notice instead of a reply. */
+    private void countRejected(String reason) {
+        Counter.builder("ai.requests.rejected").description("AI requests answered with a notice instead of a reply")
+                .tag("reason", reason).register(meters).increment();
     }
 
     public static boolean mentionsAi(String content) {
@@ -83,6 +105,7 @@ public class AzuraReplyService {
     public void requestReply(String roomId, String requesterId, String roomName) {
         RateLimitService.Decision decision = rateLimitService.tryConsumeAi(requesterId);
         if (!decision.allowed()) {
+            countRejected("rate_limited");
             sendNotice(requesterId, new UserNotice(UserNotice.RATE_LIMITED, roomId,
                     "You're asking " + aiName + " too often. Try again in "
                             + decision.retryAfterSeconds() + "s.",
@@ -94,6 +117,7 @@ public class AzuraReplyService {
             aiExecutor.execute(() -> generateAndBroadcast(roomId, requesterId, roomName));
         } catch (TaskRejectedException e) {
             log.warn("AI executor full; rejecting request in room {}", roomId);
+            countRejected("busy");
             sendNotice(requesterId, new UserNotice(UserNotice.AI_BUSY, roomId,
                     aiName + " is busy right now. Please try again in a moment.", null));
         }
@@ -101,6 +125,8 @@ public class AzuraReplyService {
 
     void generateAndBroadcast(String roomId, String requesterId, String roomName) {
         String topic = "/topic/room/" + roomId;
+        Timer.Sample sample = Timer.start(meters);
+        String outcome = "success";
         try {
             messagingTemplate.convertAndSend(topic, ChatMessage.typing(AI_SENDER_ID, aiName));
             if (streamingEnabled) {
@@ -109,8 +135,13 @@ public class AzuraReplyService {
                 callAndBroadcast(topic, roomId, requesterId, roomName);
             }
         } catch (Exception e) {
+            outcome = "error";
             log.error("AI reply failed in room {}", roomId, e);
         } finally {
+            sample.stop(Timer.builder("ai.reply.duration")
+                    .description("Time from starting an AI reply to its final message")
+                    .tag("outcome", outcome).tag("streaming", String.valueOf(streamingEnabled))
+                    .register(meters));
             messagingTemplate.convertAndSend(topic, ChatMessage.idle(AI_SENDER_ID, aiName));
         }
     }
@@ -198,6 +229,7 @@ public class AzuraReplyService {
         AzuraService.ProcessedAiResponse processed = azuraService.processActionToken(rawText, requesterId);
         String content = finalContent(processed);
         RoomMessage aiMsg = azuraService.saveAzuraMessage(roomId, content, usage, processed.actionCard());
+        recordTokens(usage);
 
         ChatMessage message = processed.actionCard() != null
                 ? ChatMessage.chatActionCard(aiMsg.getId(), AI_SENDER_ID, aiName, content, processed.actionCard())
@@ -208,6 +240,18 @@ public class AzuraReplyService {
             notifyRequesterIfAway(roomId, requesterId, roomName, content);
         } catch (RuntimeException e) {
             log.warn("Could not notify {} about AI reply in room {}", requesterId, roomId, e);
+        }
+    }
+
+    private void recordTokens(Usage usage) {
+        if (usage == null) return;
+        if (usage.getPromptTokens() != null) {
+            Counter.builder("ai.tokens").description("Model tokens used").tag("type", "prompt")
+                    .register(meters).increment(usage.getPromptTokens());
+        }
+        if (usage.getCompletionTokens() != null) {
+            Counter.builder("ai.tokens").description("Model tokens used").tag("type", "completion")
+                    .register(meters).increment(usage.getCompletionTokens());
         }
     }
 

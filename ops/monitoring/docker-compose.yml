@@ -1,0 +1,69 @@
+# Prometheus + Grafana for the Azura backend.
+#   cp .env.example .env   # set METRICS_TOKEN (same value as the backend) and GRAFANA_ADMIN_PASSWORD
+#   docker compose up -d   # Grafana on http://localhost:3000, Prometheus on http://localhost:9090
+# Add `--profile db` to also start a Postgres with pgvector for the backend.
+name: azura-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    restart: unless-stopped
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:?set METRICS_TOKEN in ops/monitoring/.env (same value as the backend)}
+      # host:port of the backend's management port (MANAGEMENT_PORT, default 9091)
+      METRICS_TARGET: ${METRICS_TARGET:-host.docker.internal:9091}
+      APP_ENV: ${APP_ENV:-local}
+    # Prometheus can't read environment variables in its config, so render it (and the token file) at start.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        sed -e "s|__METRICS_TARGET__|$$METRICS_TARGET|" -e "s|__APP_ENV__|$$APP_ENV|" \
+          /etc/prometheus/prometheus.yml.tmpl > /tmp/prometheus.yml &&
+        printf '%s' "$$METRICS_TOKEN" > /tmp/metrics-token &&
+        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus \
+          --storage.tsdb.retention.time=15d --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml.tmpl:/etc/prometheus/prometheus.yml.tmpl:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # reach a backend running on this machine (Linux too)
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in ops/monitoring/.env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/azura.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Optional: a local Postgres with pgvector, so long-term memory works in development.
+  postgres:
+    image: pgvector/pgvector:pg16
+    profiles: ["db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-chat}
+      POSTGRES_USER: ${PGUSER:-postgres}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-postgres}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  postgres-data:

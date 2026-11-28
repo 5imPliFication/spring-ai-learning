@@ -70,9 +70,9 @@ public class RoomMemoryService implements RoomMemory {
                     return t;
                 }, new ThreadPoolExecutor.DiscardPolicy());
         this.embedTimer = Timer.builder("rag.embedding.duration").description("Time to embed one message")
-                .publishPercentiles(0.5, 0.95).register(meters);
+                .register(meters);
         this.recallTimer = Timer.builder("rag.retrieval.duration").description("Time to recall memories for a prompt")
-                .publishPercentiles(0.5, 0.95).register(meters);
+                .register(meters);
         this.recallHits = DistributionSummary.builder("rag.retrieval.hits")
                 .description("Memories added to a prompt").register(meters);
         Gauge.builder("rag.embedding.backlog", backlog, AtomicLong::get)

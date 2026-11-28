@@ -3,6 +3,7 @@ package com.example.ai.services;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
+import io.micrometer.core.instrument.Metrics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -72,17 +73,23 @@ public class RateLimitService {
 
     /** One AI request by this user. */
     public Decision tryConsumeAi(String userId) {
-        return consume(aiBuckets, userId, aiBucketFactory);
+        return counted("ai", consume(aiBuckets, userId, aiBucketFactory));
     }
 
     /** One login/register attempt from this client IP. */
     public Decision tryConsumeAuth(String clientIp) {
-        return consume(authBuckets, clientIp, authBucketFactory);
+        return counted("auth", consume(authBuckets, clientIp, authBucketFactory));
     }
 
     /** One token refresh from this client IP. */
     public Decision tryConsumeRefresh(String clientIp) {
-        return consume(refreshBuckets, clientIp, refreshBucketFactory);
+        return counted("refresh", consume(refreshBuckets, clientIp, refreshBucketFactory));
+    }
+
+    /** {@code ratelimit.rejected{kind=ai|auth|refresh}} via the global registry, which Spring Boot's joins. */
+    private static Decision counted(String kind, Decision decision) {
+        if (!decision.allowed()) Metrics.counter("ratelimit.rejected", "kind", kind).increment();
+        return decision;
     }
 
     private Decision consume(Map<String, Entry> buckets, String key, Supplier<Bucket> factory) {

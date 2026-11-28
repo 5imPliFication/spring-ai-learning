@@ -52,6 +52,7 @@ class AzuraReplyServiceTest {
     @Mock TaskExecutor rejectingExecutor;
 
     AzuraReplyService service;
+    io.micrometer.core.instrument.simple.SimpleMeterRegistry meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
 
     @BeforeEach
     void setUp() {
@@ -60,7 +61,7 @@ class AzuraReplyServiceTest {
 
     private AzuraReplyService newService(TaskExecutor executor) {
         var s = new AzuraReplyService(messagingTemplate, azuraService, rateLimitService, executor,
-                roomPresenceTracker, notificationSettingsService, notificationService);
+                roomPresenceTracker, notificationSettingsService, notificationService, meters);
         ReflectionTestUtils.setField(s, "aiName", "Azura");
         return s;
     }
@@ -97,6 +98,7 @@ class AzuraReplyServiceTest {
         });
         verify(messagingTemplate, never()).convertAndSend(eq("/topic/room/room1"), any(Object.class));
         verifyNoInteractions(azuraService);
+        assertThat(meters.get("ai.requests.rejected").tag("reason", "rate_limited").counter().count()).isEqualTo(1);
     }
 
     @Test
@@ -109,6 +111,7 @@ class AzuraReplyServiceTest {
         var notice = ArgumentCaptor.forClass(Object.class);
         verify(messagingTemplate).convertAndSendToUser(eq("u1"), eq("/queue/errors"), notice.capture());
         assertThat(((UserNotice) notice.getValue()).type()).isEqualTo(UserNotice.AI_BUSY);
+        assertThat(meters.get("ai.requests.rejected").tag("reason", "busy").counter().count()).isEqualTo(1);
     }
 
     @Test
@@ -132,6 +135,25 @@ class AzuraReplyServiceTest {
         assertThat(chat.messageId()).isEqualTo(99L);
         assertThat(chat.content()).isEqualTo("hi there");
         verifyNoInteractions(notificationService);
+        assertThat(meters.get("ai.reply.duration").tag("outcome", "success").timer().count()).isEqualTo(1);
+    }
+
+    @Test
+    void tokenUsageIsCounted() {
+        when(rateLimitService.tryConsumeAi("u1")).thenReturn(new RateLimitService.Decision(true, 0));
+        var metadata = org.springframework.ai.chat.metadata.ChatResponseMetadata.builder()
+                .usage(new org.springframework.ai.chat.metadata.DefaultUsage(120, 30, 150)).build();
+        when(azuraService.generateResponse("room1", "u1"))
+                .thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage("ok"))), metadata));
+        when(azuraService.processActionToken("ok", "u1")).thenReturn(new AzuraService.ProcessedAiResponse("ok", null));
+        when(azuraService.saveAzuraMessage(anyString(), anyString(), ArgumentMatchers.<Usage>any(), any()))
+                .thenReturn(RoomMessage.builder().id(1L).build());
+        when(roomPresenceTracker.isViewing("u1", "room1")).thenReturn(true);
+
+        service.requestReply("room1", "u1", "General");
+
+        assertThat(meters.get("ai.tokens").tag("type", "prompt").counter().count()).isEqualTo(120);
+        assertThat(meters.get("ai.tokens").tag("type", "completion").counter().count()).isEqualTo(30);
     }
 
     @Test
@@ -161,6 +183,7 @@ class AzuraReplyServiceTest {
         verify(messagingTemplate, atLeastOnce()).convertAndSend(eq("/topic/room/room1"), sent.capture());
         assertThat(sent.getAllValues()).last()
                 .isInstanceOfSatisfying(ChatMessage.class, m -> assertThat(m.type()).isEqualTo("IDLE"));
+        assertThat(meters.get("ai.reply.duration").tag("outcome", "error").timer().count()).isEqualTo(1);
     }
 
     @Test

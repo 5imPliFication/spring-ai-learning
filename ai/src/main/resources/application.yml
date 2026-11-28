@@ -4,13 +4,34 @@ server:
   forward-headers-strategy: framework
 
 management:
+  # Actuator lives on its own port, never on the public one. On Railway only the private network can reach it;
+  # locally only the monitoring containers scrape it. /actuator/prometheus also needs METRICS_TOKEN.
+  server:
+    port: ${MANAGEMENT_PORT:9091}
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
+      # Also serve liveness/readiness on the main port (/livez, /readyz) for platform health checks.
+      probes:
+        enabled: true
+        add-additional-paths: true
+  metrics:
+    tags:
+      application: azura
+      env: ${APP_ENV:local}
+    distribution:
+      # Histogram buckets, so Grafana can compute p50/p95 across instances with histogram_quantile().
+      percentiles-histogram:
+        http.server.requests: true
+        ai.reply.duration: true
+        rag.retrieval.duration: true
+        rag.embedding.duration: true
+      slo:
+        ai.reply.duration: 2s,5s,10s,20s,40s
 
 spring:
   application:
@@ -38,6 +59,10 @@ spring:
         model: deepseek-v4-flash
 
 app:
+  metrics:
+    # Bearer token Prometheus must send to /actuator/prometheus. Empty = endpoint refuses every scrape.
+    token: ${METRICS_TOKEN:}
+
   jwt:
     secret: ${JWT-SECRET}
     # Short-lived; the browser keeps it in memory only and renews it with the refresh cookie.
