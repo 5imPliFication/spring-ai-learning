@@ -3,33 +3,40 @@ import type { StompSubscription, StompHeaders } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import type { ChatMessagePayload, AppNotification, UserNotice } from '../types';
 import { API_BASE_URL } from './config';
+import { ensureFreshAccessToken } from './session';
 
 export class WebSocketService {
   private client: Client | null = null;
   private subscriptions = new Map<string, StompSubscription>();
   private pendingSubscriptions = new Map<string, (frame: any) => void>();
+  /** Every active topic's handler, kept so subscriptions can be re-made after a reconnect. */
+  private callbacks = new Map<string, (frame: any) => void>();
   private isConnected = false;
 
-  public connect(token?: string, onConnected?: () => void, onError?: (err: any) => void): void {
-    if (this.client && this.isConnected) {
-      if (onConnected) onConnected();
+  /**
+   * Connects (and keeps reconnecting) with a fresh access token each time: the server checks the token only on
+   * CONNECT, and with 15-minute tokens the one from the first connect is usually expired by the next reconnect.
+   */
+  public connect(onConnected?: () => void, onError?: (err: any) => void): void {
+    if (this.client) {
+      if (this.isConnected && onConnected) onConnected();
       return;
     }
 
-    const authToken = token || localStorage.getItem('token');
-    const connectHeaders: StompHeaders = {};
-    if (authToken) {
-      connectHeaders.Authorization = `Bearer ${authToken}`;
-    }
-    const socket = new SockJS(`${API_BASE_URL}/ws-chat`);
-    this.client = new Client({
-      webSocketFactory: () => socket,
-      connectHeaders,
+    const client = new Client({
+      // A new SockJS per attempt: a closed socket can't be reopened.
+      webSocketFactory: () => new SockJS(`${API_BASE_URL}/ws-chat`),
       reconnectDelay: 5000,
+      beforeConnect: async () => {
+        const token = await ensureFreshAccessToken();
+        const headers: StompHeaders = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        client.connectHeaders = headers;
+      },
       onConnect: () => {
         this.isConnected = true;
         console.log('[WebSocket] Connected');
-        this.flushPendingSubscriptions();
+        this.resubscribeAll();
         if (onConnected) onConnected();
       },
       onStompError: (frame) => {
@@ -41,8 +48,21 @@ export class WebSocketService {
         console.log('[WebSocket] Connection closed');
       }
     });
+    this.client = client;
+    client.activate();
+  }
 
-    this.client.activate();
+  /**
+   * After a (re)connect: the broker forgot every subscription with the old session, so make them all again.
+   * Before, subscriptions were only flushed from the pending list, so a reconnect silently stopped room updates.
+   */
+  private resubscribeAll(): void {
+    this.subscriptions.forEach((_sub, topic) => {
+      const callback = this.callbacks.get(topic);
+      if (callback) this.pendingSubscriptions.set(topic, callback);
+    });
+    this.subscriptions.clear();
+    this.flushPendingSubscriptions();
   }
 
   private flushPendingSubscriptions(): void {
@@ -57,6 +77,7 @@ export class WebSocketService {
 
   private subscribe(topic: string, callback: (frame: any) => void): void {
     if (this.subscriptions.has(topic)) return;
+    this.callbacks.set(topic, callback);
     if (!this.client || !this.isConnected) {
       this.pendingSubscriptions.set(topic, callback);
       return;
@@ -83,6 +104,7 @@ export class WebSocketService {
       this.subscriptions.delete(topic);
     }
     this.pendingSubscriptions.delete(topic);
+    this.callbacks.delete(topic);
   }
 
   public subscribeToUserNotifications(userId: string, onNotification: (notification: AppNotification) => void): void {
@@ -114,6 +136,7 @@ export class WebSocketService {
     this.subscriptions.get(topic)?.unsubscribe();
     this.subscriptions.delete(topic);
     this.pendingSubscriptions.delete(topic);
+    this.callbacks.delete(topic);
   }
 
   public isSubscribed(roomId: string): boolean {
@@ -135,6 +158,8 @@ export class WebSocketService {
   public disconnect(): void {
     this.subscriptions.forEach((sub) => sub.unsubscribe());
     this.subscriptions.clear();
+    this.pendingSubscriptions.clear();
+    this.callbacks.clear();
     if (this.client) {
       this.client.deactivate();
       this.client = null;

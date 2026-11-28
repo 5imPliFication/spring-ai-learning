@@ -18,6 +18,7 @@ import type {
   CalendarActionCard,
 } from '../types';
 import { API_BASE_URL } from './config';
+import { authHttp, ensureFreshAccessToken, getAccessToken, refreshSession, setSession } from './session';
 
 export const apiClient = axios.create({
   baseURL: `${API_BASE_URL}/api/v1`,
@@ -32,8 +33,11 @@ export const setGlobalErrorHandler = (handler: typeof onErrorHandler) => {
   onErrorHandler = handler;
 };
 
-apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
+const isAuthUrl = (url: string | undefined) => (url ?? '').replace(/^\/+/, '').startsWith('auth/');
+
+apiClient.interceptors.request.use(async (config) => {
+  // Only when signed in: renew a token that's about to expire instead of sending it and getting a 401.
+  const token = getAccessToken() ? await ensureFreshAccessToken() : null;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -45,18 +49,33 @@ apiClient.interceptors.request.use((config) => {
  * where it just means wrong credentials and the form shows the server's message.
  */
 export function isSessionExpired(status: number, url: string | undefined): boolean {
-  return status === 401 && !(url ?? '').replace(/^\/+/, '').startsWith('auth/');
+  return status === 401 && !isAuthUrl(url);
+}
+
+/** Whether a failed request should be retried once after refreshing the access token. */
+export function shouldRetryAfterRefresh(status: number | undefined, url: string | undefined, alreadyRetried: boolean): boolean {
+  return status === 401 && !isAuthUrl(url) && !alreadyRetried;
 }
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const config = error.config;
+    if (error.response && config && shouldRetryAfterRefresh(error.response.status, config.url, !!config._retried)) {
+      // The access token may have been revoked or expired mid-flight: refresh once and replay the request.
+      config._retried = true;
+      const refreshed = await refreshSession();
+      if (refreshed) {
+        config.headers.Authorization = `Bearer ${refreshed.token}`;
+        return apiClient(config);
+      }
+    }
+
     if (error.response) {
       const status = error.response.status;
 
-      if (isSessionExpired(status, error.config?.url)) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+      if (isSessionExpired(status, config?.url)) {
+        setSession(null);
         if (onErrorHandler) {
           onErrorHandler({
             code: 401,
@@ -78,15 +97,29 @@ apiClient.interceptors.response.use(
   }
 );
 
+/** Login/register/logout go through authHttp, so the browser stores and sends the refresh cookie. */
 export const authApi = {
   login: async (username: string, password: string): Promise<AuthResponse> => {
-    const res = await apiClient.post<AuthResponse>('/auth/login', { username, password });
+    const res = await authHttp.post<AuthResponse>('/login', { username, password });
     return res.data;
   },
 
   register: async (username: string, password: string, displayName: string, email: string): Promise<AuthResponse> => {
-    const res = await apiClient.post<AuthResponse>('/auth/register', { username, password, displayName, email });
+    const res = await authHttp.post<AuthResponse>('/register', { username, password, displayName, email });
     return res.data;
+  },
+
+  logout: async (): Promise<void> => {
+    await authHttp.post('/logout');
+  },
+
+  /** Ends the session on every device; needs a valid access token. */
+  logoutEverywhere: async (): Promise<number> => {
+    const token = await ensureFreshAccessToken();
+    const res = await authHttp.post<{ revokedSessions: number }>('/logout-all', null, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    return res.data.revokedSessions;
   },
 };
 

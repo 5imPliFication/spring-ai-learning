@@ -13,7 +13,7 @@ import java.io.IOException;
 import java.util.Set;
 
 /**
- * Limits login/register attempts per client IP.
+ * Limits login/register attempts (strictly) and token refreshes (loosely) per client IP.
  * <p>
  * Deliberately not a {@code @Component}: Spring Boot would also register it as a plain servlet filter.
  * It is wired into the security chain from {@link SecurityConfig} only.
@@ -22,7 +22,8 @@ import java.util.Set;
  */
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
-    private static final Set<String> LIMITED_PATHS = Set.of("/api/v1/auth/login", "/api/v1/auth/register");
+    private static final Set<String> CREDENTIAL_PATHS = Set.of("/api/v1/auth/login", "/api/v1/auth/register");
+    private static final String REFRESH_PATH = "/api/v1/auth/refresh";
 
     private final RateLimitService rateLimitService;
 
@@ -33,13 +34,15 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !"POST".equalsIgnoreCase(request.getMethod())
-                || !LIMITED_PATHS.contains(request.getRequestURI());
+                || !(CREDENTIAL_PATHS.contains(request.getRequestURI()) || REFRESH_PATH.equals(request.getRequestURI()));
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        RateLimitService.Decision decision = rateLimitService.tryConsumeAuth(request.getRemoteAddr());
+        RateLimitService.Decision decision = REFRESH_PATH.equals(request.getRequestURI())
+                ? rateLimitService.tryConsumeRefresh(request.getRemoteAddr())
+                : rateLimitService.tryConsumeAuth(request.getRemoteAddr());
         if (decision.allowed()) {
             chain.doFilter(request, response);
             return;

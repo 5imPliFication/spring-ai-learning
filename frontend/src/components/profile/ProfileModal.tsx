@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
 import type { User, UserProfileLink, OAuthStatusResponse } from '../../types';
 import { userApi, oauthApi } from '../../services/api';
-import { X, User as UserIcon, Lock, Trash2, Check, Loader2, Camera, Upload, Plus, Trash, Link2, Calendar } from 'lucide-react';
+import { X, User as UserIcon, Lock, Trash2, Check, Loader2, Camera, Upload, Plus, Trash, Link2, Calendar, LogOut } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../ui/Avatar';
 
 interface ProfileModalProps {
@@ -33,6 +34,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { logoutEverywhere } = useAuth();
+  const [isSigningOutEverywhere, setIsSigningOutEverywhere] = useState(false);
 
   // Avatar upload state
   const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
@@ -178,6 +181,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       onLogout();
     } catch (err: any) {
       setErrorMsg(err.response?.data?.message || 'Failed to delete account');
+    }
+  };
+
+  const handleLogoutEverywhere = async () => {
+    setErrorMsg(null);
+    setIsSigningOutEverywhere(true);
+    try {
+      await logoutEverywhere();
+    } catch (err: any) {
+      setErrorMsg(err.response?.data?.message || 'Failed to sign out other devices');
+      setIsSigningOutEverywhere(false);
     }
   };
 
@@ -564,6 +578,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         </div>
 
         <hr className="border-slate-800 my-6" />
+
+        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex items-center justify-between mb-3">
+          <div>
+            <h4 className="text-sm font-bold text-white">Sign out everywhere</h4>
+            <p className="text-xs text-slate-400">End your sessions on all browsers and devices, including this one</p>
+          </div>
+          <button
+            onClick={handleLogoutEverywhere}
+            disabled={isSigningOutEverywhere}
+            className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors disabled:opacity-50"
+          >
+            {isSigningOutEverywhere ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
+            <span>Sign out all</span>
+          </button>
+        </div>
 
         <div className="bg-red-500/5 border border-red-500/10 rounded-2xl p-4 flex items-center justify-between">
           <div>

@@ -40,7 +40,20 @@ spring:
 app:
   jwt:
     secret: ${JWT-SECRET}
-    expiration-ms: 604800000  # 1 week
+    # Short-lived; the browser keeps it in memory only and renews it with the refresh cookie.
+    access-token-ttl: ${ACCESS_TOKEN_TTL:15m}
+
+  auth:
+    refresh-token:
+      ttl: ${REFRESH_TOKEN_TTL:30d}
+      # Two tabs refreshing at once send the same cookie; within this window that isn't treated as theft.
+      reuse-grace: 30s
+    refresh-cookie:
+      name: refresh_token
+      secure: ${REFRESH_COOKIE_SECURE:true}
+      # None because frontend and API are on different sites; use Lax if both share one domain.
+      same-site: ${REFRESH_COOKIE_SAMESITE:None}
+      domain: ${REFRESH_COOKIE_DOMAIN:}
 
   oauth:
     google:
@@ -60,6 +73,7 @@ app:
     ai-per-minute: ${AI_RATE_PER_MINUTE:10}
     ai-per-day: ${AI_RATE_PER_DAY:100}
     auth-per-minute: ${AUTH_RATE_PER_MINUTE:5}
+    refresh-per-minute: ${REFRESH_RATE_PER_MINUTE:30}
 
   r2:
     endpoint: ${R2_ENDPOINT}

@@ -33,6 +33,8 @@ export interface AuthResponse {
   displayName: string;
   role: string;
   email: string;
+  /** Lifetime of {@code token}, the access token. The refresh token is only ever in an httpOnly cookie. */
+  expiresInSeconds: number;
 }
 
 export type NotificationMode = 'ALL' | 'MENTIONS_ONLY' | 'MUTED';

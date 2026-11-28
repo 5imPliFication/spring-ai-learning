@@ -21,6 +21,7 @@ public class AdminService {
     private final UserRepository userRepository;
     private final RoomRepository roomRepository;
     private final RoomMessageRepository roomMessageRepository;
+    private final RefreshTokenService refreshTokenService;
 
     public AdminDashboardStats getDashboardStats() {
         Instant now = Instant.now();
@@ -64,10 +65,11 @@ public class AdminService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         if (hardDelete) {
-            userRepository.delete(user);
+            userRepository.delete(user); // refresh tokens go with it (ON DELETE CASCADE)
         } else {
             user.setDeletedAt(Instant.now());
             userRepository.save(user);
+            refreshTokenService.revokeAll(user.getId());
         }
     }
 
