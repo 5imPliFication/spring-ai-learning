@@ -58,7 +58,7 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
           <Lock className="w-6 h-6" />
         </div>
 
-        <h2 className="text-lg font-bold text-white tracking-tight mb-1">Protected Chat Room</h2>
+        <h2 className="text-lg font-bold text-white tracking-tight mb-1">Protected chat room</h2>
         <p className="text-slate-400 text-xs mb-6">
           <span className="text-white font-semibold">{room.name}</span> requires a password to join.
         </p>
@@ -71,8 +71,8 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Room Password
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              Room password
             </label>
             <input
               type="password"
@@ -101,7 +101,7 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  <span>Join Room</span>
+                  <span>Join room</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

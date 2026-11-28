@@ -30,7 +30,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
           <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-4">
             <ShieldOff className="w-8 h-8 text-red-400" />
           </div>
-          <h2 className="text-xl font-bold text-white mb-2">Access Denied</h2>
+          <h2 className="text-xl font-bold text-white mb-2">Access denied</h2>
           <p className="text-sm text-slate-400 mb-6">You do not have administrator privileges to access this console.</p>
           <button
             onClick={onClose}
@@ -148,7 +148,7 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
           }`}
         >
           <LayoutDashboard className="w-4 h-4" />
-          <span>Analytics Overview</span>
+          <span>Analytics overview</span>
         </button>
 
         <button
@@ -160,7 +160,7 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
           }`}
         >
           <Users className="w-4 h-4" />
-          <span>Users Management</span>
+          <span>Users management</span>
         </button>
 
         <button
@@ -172,7 +172,7 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
           }`}
         >
           <Hash className="w-4 h-4" />
-          <span>Rooms Management</span>
+          <span>Rooms management</span>
         </button>
 
         <button
@@ -184,7 +184,7 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
           }`}
         >
           <MessageSquare className="w-4 h-4" />
-          <span>Messages Management</span>
+          <span>Messages management</span>
         </button>
       </div>
 
@@ -199,7 +199,7 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
             {/* OVERVIEW TAB */}
             {activeTab === 'overview' && stats && (
               <div className="space-y-6 max-w-6xl mx-auto">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">
+                <h2 className="text-sm font-bold text-slate-400 mb-4">
                   System Analytics & Usage Metrics
                 </h2>
 
@@ -207,7 +207,7 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
                   {/* Messages Card */}
                   <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-semibold text-slate-400">Messages Sent</span>
+                      <span className="text-xs font-semibold text-slate-400">Messages sent</span>
                       <MessageSquare className="w-4 h-4 text-blue-400" />
                     </div>
                     <div className="text-2xl font-bold text-white mb-2">{stats.dailyMessages}</div>
@@ -235,12 +235,12 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
                   {/* Active & Online Users Card */}
                   <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-semibold text-slate-400">User Activity</span>
+                      <span className="text-xs font-semibold text-slate-400">User activity</span>
                       <Users className="w-4 h-4 text-emerald-400" />
                     </div>
                     <div className="flex items-baseline gap-2 mb-2">
                       <span className="text-2xl font-bold text-emerald-400">{stats.onlineUsersCount}</span>
-                      <span className="text-xs text-emerald-400 font-semibold">Online Now</span>
+                      <span className="text-xs text-emerald-400 font-semibold">Online now</span>
                     </div>
                     <div className="text-[11px] text-slate-400">
                       Active (7d): <span className="text-slate-200 font-semibold">{stats.activeUsersCount}</span>
@@ -250,7 +250,7 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
                   {/* Total Rooms Card */}
                   <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-semibold text-slate-400">Chat Rooms</span>
+                      <span className="text-xs font-semibold text-slate-400">Chat rooms</span>
                       <Hash className="w-4 h-4 text-purple-400" />
                     </div>
                     <div className="text-2xl font-bold text-white mb-2">{stats.totalRoomsCount}</div>
@@ -263,14 +263,14 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
             {/* USERS MANAGEMENT TAB */}
             {activeTab === 'users' && (
               <div className="max-w-6xl mx-auto space-y-4">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">All Registered Accounts</h2>
+                <h2 className="text-sm font-bold text-slate-400">All registered accounts</h2>
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
+                    <thead className="bg-slate-950 text-slate-400 text-[10px] border-b border-slate-800">
                       <tr>
                         <th className="p-4">User ID</th>
                         <th className="p-4">Username</th>
-                        <th className="p-4">Display Name</th>
+                        <th className="p-4">Display name</th>
                         <th className="p-4">Role</th>
                         <th className="p-4">Actions</th>
                       </tr>
@@ -293,13 +293,13 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
                               onClick={() => handleDeleteUser(u.id, false)}
                               className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 rounded-lg font-semibold"
                             >
-                              Soft Delete
+                              Soft delete
                             </button>
                             <button
                               onClick={() => handleDeleteUser(u.id, true)}
                               className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-lg font-semibold"
                             >
-                              Hard Delete
+                              Hard delete
                             </button>
                           </td>
                         </tr>
@@ -313,10 +313,10 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
             {/* ROOMS MANAGEMENT TAB */}
             {activeTab === 'rooms' && (
               <div className="max-w-6xl mx-auto space-y-4">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">All Chat Rooms</h2>
+                <h2 className="text-sm font-bold text-slate-400">All chat rooms</h2>
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
+                    <thead className="bg-slate-950 text-slate-400 text-[10px] border-b border-slate-800">
                       <tr>
                         <th className="p-4">Room ID</th>
                         <th className="p-4">Name</th>
@@ -343,13 +343,13 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
                               onClick={() => handleDeleteRoom(r.id, false)}
                               className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 rounded-lg font-semibold"
                             >
-                              Soft Delete
+                              Soft delete
                             </button>
                             <button
                               onClick={() => handleDeleteRoom(r.id, true)}
                               className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-lg font-semibold"
                             >
-                              Hard Delete
+                              Hard delete
                             </button>
                           </td>
                         </tr>
@@ -363,10 +363,10 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
             {/* MESSAGES MANAGEMENT TAB */}
             {activeTab === 'messages' && (
               <div className="max-w-6xl mx-auto space-y-4">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">All Chat Messages</h2>
+                <h2 className="text-sm font-bold text-slate-400">All chat messages</h2>
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
+                    <thead className="bg-slate-950 text-slate-400 text-[10px] border-b border-slate-800">
                       <tr>
                         <th className="p-4">Message ID</th>
                         <th className="p-4">Sender</th>
@@ -385,13 +385,13 @@ const AdminConsole: React.FC<AdminDashboardProps> = ({ onClose }) => {
                               onClick={() => handleDeleteMessage(m.id, false)}
                               className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 rounded-lg font-semibold"
                             >
-                              Soft Delete
+                              Soft delete
                             </button>
                             <button
                               onClick={() => handleDeleteMessage(m.id, true)}
                               className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-lg font-semibold"
                             >
-                              Hard Delete
+                              Hard delete
                             </button>
                           </td>
                         </tr>

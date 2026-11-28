@@ -198,7 +198,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ isOpen, onClose, onS
               activeTab === 'add' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Add Friends
+            Add friends
           </button>
         </div>
 
@@ -370,7 +370,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ isOpen, onClose, onS
 
                       {isSent ? (
                         <span className="text-xs text-emerald-400 flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                          <Check className="w-3.5 h-3.5" /> Request Sent
+                          <Check className="w-3.5 h-3.5" /> Request sent
                         </span>
                       ) : (
                         <button
@@ -378,7 +378,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ isOpen, onClose, onS
                           className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-md shadow-blue-600/20 transition-all"
                         >
                           <UserPlus className="w-3.5 h-3.5" />
-                          <span>Add Friend</span>
+                          <span>Add friend</span>
                         </button>
                       )}
                     </div>

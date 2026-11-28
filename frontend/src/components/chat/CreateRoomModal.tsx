@@ -52,13 +52,13 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({ isOpen, onClos
           <X className="w-5 h-5" />
         </button>
 
-        <h2 className="text-xl font-bold text-white tracking-tight mb-1">Create Chat Room</h2>
+        <h2 className="text-xl font-bold text-white tracking-tight mb-1">Create chat room</h2>
         <p className="text-slate-400 text-xs mb-6">Create a public, private, or password-protected room</p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Room Name
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+              Room name
             </label>
             <div className="relative">
               <Hash className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
@@ -77,7 +77,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({ isOpen, onClos
             <div className="flex items-center gap-2">
               <EyeOff className="w-4 h-4 text-violet-400" />
               <div>
-                <h4 className="text-xs font-bold text-white">Private Room</h4>
+                <h4 className="text-xs font-bold text-white">Private room</h4>
                 <p className="text-[11px] text-slate-400">Hidden from Discover; join only via invite link</p>
               </div>
             </div>
@@ -93,7 +93,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({ isOpen, onClos
             <div className="flex items-center gap-2">
               <Lock className="w-4 h-4 text-amber-400" />
               <div>
-                <h4 className="text-xs font-bold text-white">Password Protect Room</h4>
+                <h4 className="text-xs font-bold text-white">Password protect room</h4>
                 <p className="text-[11px] text-slate-400">Require a password to join</p>
               </div>
             </div>
@@ -107,8 +107,8 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({ isOpen, onClos
 
           {isProtected && (
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                Set Password
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                Set password
               </label>
               <input
                 type="password"
@@ -139,7 +139,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({ isOpen, onClos
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span>Create Room</span>
+                  <span>Create room</span>
                 </>
               )}
             </button>

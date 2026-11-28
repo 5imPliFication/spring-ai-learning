@@ -40,20 +40,20 @@ const formatWhen = (startTime: string, endTime: string): string => {
 const StatusBadge: React.FC<{ status: string | undefined }> = ({ status }) => {
   if (!status || status === 'PENDING') {
     return (
-      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
         Pending your approval
       </span>
     );
   }
   if (status === 'APPROVED') {
     return (
-      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
         Event created
       </span>
     );
   }
   return (
-    <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/30">
+    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/30">
       Declined
     </span>
   );
@@ -122,7 +122,7 @@ export const ActionCard: React.FC<ActionCardProps> = ({ card, currentUserId, onR
         {card.description && (
           <span className="text-xs text-slate-400 whitespace-pre-wrap break-words">{card.description}</span>
         )}
-        <span className="flex items-center gap-1.5 text-[10px] text-slate-500 uppercase tracking-wide">
+        <span className="flex items-center gap-1.5 text-[10px] text-slate-500">
           <Calendar className="w-3 h-3" />
           {card.calendarId || 'primary'}
         </span>

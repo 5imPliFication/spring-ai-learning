@@ -53,7 +53,7 @@ export const InviteJoin: React.FC = () => {
           <Link2 className="w-7 h-7" />
         </div>
 
-        <h2 className="text-xl font-bold text-white tracking-tight mb-1">Room Invitation</h2>
+        <h2 className="text-xl font-bold text-white tracking-tight mb-1">Room invitation</h2>
 
         {isLoading ? (
           <div className="py-10 text-center text-slate-500">
@@ -88,9 +88,9 @@ export const InviteJoin: React.FC = () => {
             {needPassword ? (
               <form onSubmit={handleJoin} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
+                  <label className="block text-xs font-semibold text-slate-400 mb-1.5 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-amber-400" />
-                    Room Password
+                    Room password
                   </label>
                   <input
                     type="password"
@@ -115,7 +115,7 @@ export const InviteJoin: React.FC = () => {
                 >
                   {isJoining ? <Loader2 className="w-4 h-4 animate-spin" /> : (
                     <>
-                      <span>Join Room</span>
+                      <span>Join room</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}

@@ -1,18 +1,82 @@
 @import "tailwindcss";
 
+/*
+ * The app's palette. Components use Tailwind's palette names, so redefining them here restyles every screen:
+ *   slate   = graphite neutrals (surfaces, text, lines)
+ *   blue    = azure, the one action colour (also indigo/violet/purple, so no stray rainbow accents remain)
+ *   emerald = glacier, reserved for Azura (the AI), so "the AI said this" reads at a glance
+ */
+@theme {
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-slate-50: #f4f5f7;
+  --color-slate-100: #e8eaed;
+  --color-slate-200: #d4d8dd;
+  --color-slate-300: #b3b9c1;
+  --color-slate-400: #8f96a0;
+  --color-slate-500: #6b727c;
+  --color-slate-600: #4a5058;
+  --color-slate-700: #353a41;
+  --color-slate-800: #262a30;
+  --color-slate-900: #1a1d21;
+  --color-slate-950: #131518;
+
+  --color-blue-50: #eef5fe;
+  --color-blue-100: #dbe9fd;
+  --color-blue-200: #bcd6fb;
+  --color-blue-300: #93bdf7;
+  --color-blue-400: #6ea4f3;
+  --color-blue-500: #4f8fee;
+  --color-blue-600: #3a7be0;
+  --color-blue-700: #3066bd;
+  --color-blue-800: #2b5394;
+  --color-blue-900: #253f6a;
+  --color-blue-950: #182640;
+
+  --color-indigo-400: var(--color-blue-400);
+  --color-indigo-500: var(--color-blue-500);
+  --color-indigo-600: var(--color-blue-600);
+  --color-violet-300: var(--color-blue-300);
+  --color-violet-400: var(--color-blue-400);
+  --color-violet-500: var(--color-blue-500);
+  --color-violet-600: var(--color-blue-600);
+  --color-purple-500: var(--color-blue-500);
+  --color-purple-600: var(--color-blue-600);
+
+  --color-emerald-300: #a6dbd2;
+  --color-emerald-400: #7cc9bb;
+  --color-emerald-500: #58b3a4;
+  --color-emerald-600: #40968a;
+  --color-emerald-700: #337a70;
+  --color-teal-400: var(--color-emerald-400);
+  --color-teal-500: var(--color-emerald-500);
+}
+
 @layer base {
-  :root {
-    --color-bg-primary: #0b0f19;
-    --color-bg-secondary: #111827;
-    --color-bg-tertiary: #1f2937;
-    --color-border: #374151;
+  html {
+    color-scheme: dark;
   }
 
   body {
-    background-color: var(--color-bg-primary);
-    color: #f3f4f6;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    background-color: var(--color-slate-950);
+    color: var(--color-slate-100);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
     overflow: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue-500);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
@@ -25,11 +89,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #374151;
+  background: var(--color-slate-700);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #4b5563;
+  background: var(--color-slate-600);
 }
 
 /* AI typing indicator dots */
@@ -48,7 +112,7 @@
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background-color: #34d399;
+  background-color: var(--color-emerald-400);
   display: inline-block;
   animation: typing-bounce 1.2s infinite ease-in-out;
 }
@@ -68,7 +132,7 @@
   height: 1em;
   margin-left: 2px;
   vertical-align: text-bottom;
-  background-color: #34d399;
+  background-color: var(--color-emerald-400);
   animation: stream-cursor-blink 1s steps(1) infinite;
 }
 
