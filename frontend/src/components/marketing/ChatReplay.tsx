@@ -126,7 +126,7 @@ export const ChatReplay: React.FC<{ lines: ReplayLine[] }> = ({ lines }) => {
   );
 };
 
-const ReplayRow: React.FC<{ line: ReplayLine; text: string; streaming?: boolean }> = ({ line, text, streaming }) => (
+export const ReplayRow: React.FC<{ line: ReplayLine; text: string; streaming?: boolean }> = ({ line, text, streaming }) => (
   <li className={`replay-in ${line.ai ? 'border-l-2 border-emerald-400/70 pl-4' : 'pl-4'}`}>
     <span className={`block text-[12px] font-medium mb-0.5 ${line.ai ? 'text-emerald-300' : 'text-slate-400'}`}>{line.who}</span>
     <span className="text-[15px] leading-relaxed text-slate-200">

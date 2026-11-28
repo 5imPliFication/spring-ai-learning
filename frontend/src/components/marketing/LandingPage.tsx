@@ -1,25 +1,15 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
-import { SCENARIOS, useChatReplay, type ReplayLine } from './ChatReplay';
+import { ChatReplay, ReplayRow, SCENARIOS } from './ChatReplay';
 
 /*
- * The public page at /. Deliberately louder than the app: poster type, colour bands, one live chat.
- * Colours are literal here (not the app's @theme) because this page has its own palette.
+ * The public page at /. Same graphite palette and typeface as the app, so the page looks like the product:
+ * one accent (glacier, Azura's colour), hairlines instead of cards, and the live product window as the hero.
  */
-const AZURE = 'bg-[#2E6FE8]';
-const INK = 'bg-[#0F1B2D]';
-const CLOUD = 'bg-[#EAF1FB]';
-const DISPLAY = "font-['Bricolage_Grotesque',var(--font-sans)]";
-
-const PROMPTS = [
-  '@ai when is everyone free on Friday?',
-  '@ai split $186 four ways',
-  '@ai what did we decide about the venue?',
-  '@ai add the trip to my calendar',
-  '@ai summarise what I missed',
-  '@ai who said they were vegetarian?',
-  '@ai pick a movie we have not seen',
-];
+const LINE = 'border-white/[0.08]';
+const H2 = 'font-medium tracking-[-0.035em] leading-[1.05] text-[clamp(34px,4.6vw,60px)] text-white';
+const PRIMARY = 'h-11 px-5 inline-flex items-center rounded-full bg-white text-slate-950 text-[15px] font-medium hover:bg-slate-200 transition-colors';
+const SECONDARY = 'h-11 px-5 inline-flex items-center rounded-full border border-white/15 text-[15px] text-slate-200 hover:border-white/40 hover:text-white transition-colors';
 
 const FEATURES: { title: string; body: string; demo: React.ReactNode }[] = [
   {
@@ -79,16 +69,16 @@ const FAQ = [
 ];
 
 export const LandingPage: React.FC = () => (
-  <div className="h-screen overflow-y-auto scroll-smooth bg-white text-[#0F1B2D] [font-family:var(--font-sans)]">
+  <div className="h-screen overflow-y-auto scroll-smooth bg-slate-950 text-slate-300 text-[16px]">
+    <Nav />
     <Hero />
-    <Marquee />
     <Features />
     <Steps />
     <Questions />
     <FinalCta />
-    <footer className={`${INK} text-slate-400 text-[13px] px-6 md:px-12 py-8 flex flex-wrap gap-4 justify-between`}>
-      <span className={`${DISPLAY} text-white text-lg font-extrabold`}>Azura</span>
-      <nav className="flex gap-5" aria-label="Footer">
+    <footer className={`border-t ${LINE} max-w-6xl mx-auto px-6 py-10 flex flex-wrap gap-4 justify-between text-[14px] text-slate-500`}>
+      <span className="text-white font-semibold tracking-tight">Azura</span>
+      <nav className="flex gap-6" aria-label="Footer">
         <a href="#features" className="hover:text-white">Features</a>
         <a href="#how" className="hover:text-white">How it works</a>
         <a href="#faq" className="hover:text-white">Questions</a>
@@ -98,289 +88,233 @@ export const LandingPage: React.FC = () => (
   </div>
 );
 
-const Hero: React.FC = () => {
+const Nav: React.FC = () => (
+  <nav className={`sticky top-0 z-20 border-b ${LINE} bg-slate-950/70 backdrop-blur-md`} aria-label="Main">
+    <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+      <span className="text-white text-[17px] font-semibold tracking-tight">Azura</span>
+      <div className="hidden md:flex items-center gap-8 text-[14px] text-slate-400">
+        <a href="#features" className="hover:text-white">Features</a>
+        <a href="#how" className="hover:text-white">How it works</a>
+        <a href="#faq" className="hover:text-white">Questions</a>
+      </div>
+      <div className="flex items-center gap-1">
+        <Link to="/login" className="h-9 px-4 inline-flex items-center rounded-full text-[14px] text-slate-300 hover:text-white">Sign in</Link>
+        <Link to="/signup" className="h-9 px-4 inline-flex items-center rounded-full bg-white text-slate-950 text-[14px] font-medium hover:bg-slate-200">Get started</Link>
+      </div>
+    </div>
+  </nav>
+);
+
+const Hero: React.FC = () => (
+  <header className="relative overflow-hidden">
+    <div className="landing-grid absolute inset-0" aria-hidden />
+    <div className="absolute left-1/2 top-[55%] -translate-x-1/2 w-[900px] h-[500px] rounded-full bg-emerald-500/15 blur-[120px]" aria-hidden />
+
+    <div className="relative max-w-6xl mx-auto px-6 pt-20 md:pt-28 text-center">
+      <h1 className="landing-rise mx-auto max-w-4xl font-medium text-white tracking-[-0.045em] leading-[1] text-[clamp(44px,7vw,88px)]">
+        The group chat that makes the plans.
+      </h1>
+      <p className="landing-rise [animation-delay:120ms] mx-auto mt-6 max-w-[54ch] text-[18px] leading-relaxed text-slate-400">
+        Azura is a chat app for friends and teams with an AI that joins the conversation when you mention @ai.
+        It remembers what your room decided, splits the bill and puts the trip in everyone's calendar.
+      </p>
+      <div className="landing-rise [animation-delay:220ms] mt-9 flex flex-wrap justify-center gap-3">
+        <Link to="/signup" className={PRIMARY}>Start a room</Link>
+        <a href="#features" className={SECONDARY}>See what it does</a>
+      </div>
+    </div>
+
+    <div className="landing-rise [animation-delay:360ms] relative max-w-5xl mx-auto px-6 mt-16 md:mt-20 pb-24 md:pb-32">
+      <ProductWindow />
+    </div>
+  </header>
+);
+
+/** A slice of the real app: the rooms in the sidebar switch which conversation plays. */
+const ProductWindow: React.FC = () => {
   const [scenario, setScenario] = useState(SCENARIOS[0]);
   return (
-    <header className={`${AZURE} text-white relative overflow-hidden`}>
-      <nav className="relative z-10 flex items-center justify-between px-6 md:px-12 h-20" aria-label="Main">
-        <span className={`${DISPLAY} text-2xl font-extrabold tracking-tight`}>Azura</span>
-        <div className="hidden md:flex items-center gap-8 text-[15px] text-white/85">
-          <a href="#features" className="hover:text-white">Features</a>
-          <a href="#how" className="hover:text-white">How it works</a>
-          <a href="#faq" className="hover:text-white">Questions</a>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link to="/login" className="h-10 px-4 inline-flex items-center rounded-full text-[15px] hover:bg-white/10">Sign in</Link>
-          <Link to="/signup" className="h-10 px-5 inline-flex items-center rounded-full bg-[#0F1B2D] text-[15px] font-medium hover:bg-black">Get started</Link>
-        </div>
-      </nav>
-
-      <div className="relative z-10 px-6 md:px-12 pt-10 pb-24 md:pt-16 md:pb-32 grid lg:grid-cols-[1.15fr_1fr] gap-14 items-center">
-        <div>
-          <h1 className={`${DISPLAY} font-extrabold leading-[0.92] tracking-[-0.035em] text-[clamp(50px,6.4vw,108px)]`}>
-            <span className="landing-rise block lg:whitespace-nowrap">The group chat</span>
-            <span className="landing-rise block [animation-delay:90ms]">that makes</span>
-            <span className="landing-rise block [animation-delay:180ms]">
-              the{' '}
-              <span className="relative inline-block">
-                plans
-                <svg className="landing-underline absolute left-0 -bottom-2 w-full" viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden>
-                  <path d="M4 16 C 80 4, 200 4, 296 14" stroke="#FFC94D" strokeWidth="9" fill="none" strokeLinecap="round" />
-                </svg>
-              </span>
-              .
-            </span>
-          </h1>
-          <p className="landing-rise [animation-delay:300ms] mt-8 max-w-[46ch] text-[19px] leading-relaxed text-white/90">
-            Azura is a chat app for friends and teams with an AI that joins the conversation when you mention @ai.
-            It remembers what your room decided, splits the bill and puts the trip in everyone's calendar.
-          </p>
-          <div className="landing-rise [animation-delay:380ms] mt-9 flex flex-wrap gap-3">
-            <Link to="/signup" className="h-14 px-8 inline-flex items-center rounded-full bg-[#FFC94D] text-[#0F1B2D] text-[17px] font-semibold hover:-rotate-2 hover:scale-[1.03] transition-transform">
-              Start a room
-            </Link>
-            <a href="#features" className="h-14 px-7 inline-flex items-center rounded-full border-2 border-white/60 text-[17px] font-medium hover:bg-white hover:text-[#2E6FE8] transition-colors">
-              See what it does
-            </a>
-          </div>
-        </div>
-
-        <div className="relative">
-          <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Example conversations">
+    <div className="rounded-2xl border border-white/10 bg-slate-900/80 backdrop-blur shadow-[0_40px_120px_-30px_rgba(0,0,0,0.8)] overflow-hidden text-left">
+      <div className={`h-10 px-4 flex items-center gap-2 border-b ${LINE}`} aria-hidden>
+        <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
+        <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
+        <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
+      </div>
+      <div className="flex flex-col md:flex-row">
+        <div className={`md:w-56 shrink-0 border-b md:border-b-0 md:border-r ${LINE} p-3`}>
+          <span className="hidden md:block px-2 pt-1 pb-2 text-[12px] text-slate-500">Rooms</span>
+          <div className="flex md:flex-col gap-1 overflow-x-auto" role="tablist" aria-label="Example conversations">
             {SCENARIOS.map((sc) => (
               <button
                 key={sc.id}
                 role="tab"
                 aria-selected={scenario.id === sc.id}
                 onClick={() => setScenario(sc)}
-                className={`h-9 px-4 rounded-full text-[14px] font-medium border-2 transition-colors ${
-                  scenario.id === sc.id ? 'bg-white text-[#2E6FE8] border-white' : 'border-white/50 text-white hover:border-white'
+                className={`shrink-0 text-left h-9 px-3 rounded-lg text-[14px] transition-colors ${
+                  scenario.id === sc.id ? 'bg-white/[0.08] text-white' : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
-                {sc.label}
+                # {sc.label.toLowerCase().replace(/ /g, '-')}
               </button>
             ))}
           </div>
-          <div className="landing-card relative bg-white text-[#0F1B2D] rounded-[28px] p-6 md:p-7 shadow-[0_30px_80px_-20px_rgba(10,25,60,0.55)] -rotate-1 hover:rotate-0 transition-transform duration-500">
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#E3EAF5]">
-              <span className="font-semibold text-[15px]"># {scenario.label.toLowerCase()}</span>
-              <span className="text-[13px] text-[#5B6B82]">4 members</span>
-            </div>
-            <LiveChat key={scenario.id} lines={scenario.lines} />
-            <span className="landing-sticker absolute -top-6 -right-4 rotate-[10deg] bg-[#FFC94D] text-[#0F1B2D] font-extrabold text-xl px-4 py-2 rounded-xl shadow-lg" aria-hidden>
-              @ai
-            </span>
-          </div>
+        </div>
+        <div className="flex-1 min-w-0 p-6 md:p-8">
+          <ChatReplay key={scenario.id} lines={scenario.lines} />
         </div>
       </div>
-    </header>
-  );
-};
-
-/** The hero's chat card: bubbles for people, a glacier block for Azura, replies streamed like the app. */
-const LiveChat: React.FC<{ lines: ReplayLine[] }> = ({ lines }) => {
-  const { shown, current, partial, typing } = useChatReplay(lines);
-  return (
-    <ol className="space-y-3 min-h-[320px]" aria-label="Example conversation">
-      {shown.map((m, i) => <Bubble key={`${i}-${m.text}`} line={m} text={m.text} />)}
-      {current && (typing
-        ? (
-          <li className="replay-in">
-            <span className="block text-[12px] font-semibold text-[#5B6B82] mb-1">{current.ai ? 'Azura is replying' : `${current.who} is typing`}</span>
-            <span className="inline-flex gap-1 rounded-2xl bg-[#EEF2F8] px-4 py-3" aria-hidden>
-              <span className="typing-dot !bg-[#7C8AA0]" /><span className="typing-dot !bg-[#7C8AA0]" /><span className="typing-dot !bg-[#7C8AA0]" />
-            </span>
-          </li>
-        )
-        : <Bubble line={current} text={partial} streaming />)}
-    </ol>
-  );
-};
-
-const Bubble: React.FC<{ line: ReplayLine; text: string; streaming?: boolean }> = ({ line, text, streaming }) => (
-  <li className="replay-in">
-    <span className={`block text-[12px] font-semibold mb-1 ${line.ai ? 'text-[#1F8A78]' : 'text-[#5B6B82]'}`}>{line.ai ? 'Azura' : line.who}</span>
-    <span className={`inline-block max-w-[95%] text-[15px] leading-relaxed px-4 py-2.5 ${
-      line.ai ? 'bg-[#DDF6F0] rounded-2xl rounded-tl-md border-l-4 border-[#3FB59E]' : 'bg-[#EEF2F8] rounded-2xl rounded-tl-md'
-    }`}>
-      {text}
-      {streaming && <span className="stream-cursor !bg-[#1F8A78]" aria-hidden />}
-    </span>
-  </li>
-);
-
-const Marquee: React.FC = () => (
-  <section className={`${INK} text-[#9FE5D7] py-6 overflow-hidden`} aria-label="Things people ask Azura">
-    <div className="landing-marquee flex w-max gap-10 hover:[animation-play-state:paused]">
-      {[...PROMPTS, ...PROMPTS].map((p, i) => (
-        <span key={i} className={`${DISPLAY} text-[clamp(22px,3vw,34px)] font-bold whitespace-nowrap flex items-center gap-10`} aria-hidden={i >= PROMPTS.length}>
-          {p}
-          <span className="text-[#FFC94D]" aria-hidden>✦</span>
-        </span>
-      ))}
     </div>
-  </section>
-);
+  );
+};
 
 const Features: React.FC = () => (
-  <section id="features" className={`${CLOUD} px-6 md:px-12 py-24 md:py-32`}>
-    <h2 className={`${DISPLAY} max-w-4xl font-extrabold tracking-[-0.03em] leading-[0.95] text-[clamp(40px,6vw,84px)]`}>
-      Everything a group chat needs. Plus someone who's paying attention.
-    </h2>
-    <div className="mt-20 space-y-20 md:space-y-28">
-      {FEATURES.map((f, i) => (
-        <article key={f.title} className={`grid md:grid-cols-2 gap-10 md:gap-16 items-center ${i % 2 ? 'md:[&>*:first-child]:order-2' : ''}`}>
-          <div>
-            <h3 className={`${DISPLAY} text-[clamp(28px,3.4vw,44px)] font-bold leading-[1.05] tracking-[-0.02em]`}>{f.title}</h3>
-            <p className="mt-5 max-w-[52ch] text-[18px] leading-relaxed text-[#3A4A62]">{f.body}</p>
-          </div>
-          <div className="landing-demo">{f.demo}</div>
-        </article>
-      ))}
+  <section id="features" className={`border-t ${LINE}`}>
+    <div className="max-w-6xl mx-auto px-6 py-24 md:py-32">
+      <h2 className={`${H2} max-w-3xl`}>Everything a group chat needs, plus someone who's paying attention.</h2>
+      <div className="mt-16">
+        {FEATURES.map((f) => (
+          <article key={f.title} className={`grid md:grid-cols-2 gap-8 md:gap-16 items-center py-12 border-t ${LINE}`}>
+            <div>
+              <h3 className="text-white text-[24px] font-medium tracking-[-0.02em]">{f.title}</h3>
+              <p className="mt-3 max-w-[48ch] text-[16px] leading-relaxed text-slate-400">{f.body}</p>
+            </div>
+            <div className="rounded-xl border border-white/[0.08] bg-slate-900 p-6">{f.demo}</div>
+          </article>
+        ))}
+      </div>
     </div>
   </section>
 );
 
 const Steps: React.FC = () => (
-  <section id="how" className={`${INK} text-white px-6 md:px-12 py-24 md:py-32`}>
-    <h2 className={`${DISPLAY} font-extrabold tracking-[-0.03em] text-[clamp(40px,6vw,84px)] leading-[0.95]`}>
-      Up and running in a minute.
-    </h2>
-    <ol className="mt-16 grid md:grid-cols-3 gap-12 md:gap-8">
-      {STEPS.map((s, i) => (
-        <li key={s.title} className="group">
-          <span className={`${DISPLAY} block font-extrabold text-[120px] leading-none text-transparent [-webkit-text-stroke:2px_#9FE5D7] group-hover:text-[#9FE5D7] transition-colors`}>
-            {i + 1}
-          </span>
-          <h3 className="mt-4 text-[24px] font-semibold">{s.title}</h3>
-          <p className="mt-2 text-[17px] leading-relaxed text-slate-300 max-w-[34ch]">{s.body}</p>
-        </li>
-      ))}
-    </ol>
+  <section id="how" className={`border-t ${LINE}`}>
+    <div className="max-w-6xl mx-auto px-6 py-24 md:py-32">
+      <h2 className={H2}>Up and running in a minute.</h2>
+      <ol className="mt-14 grid md:grid-cols-3 gap-10 md:gap-8">
+        {STEPS.map((s, i) => (
+          <li key={s.title} className="border-t border-white/15 pt-6">
+            <span className="text-[14px] text-emerald-300 tabular-nums">Step {i + 1}</span>
+            <h3 className="mt-3 text-white text-[20px] font-medium">{s.title}</h3>
+            <p className="mt-2 text-[16px] leading-relaxed text-slate-400 max-w-[34ch]">{s.body}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
   </section>
 );
 
 const Questions: React.FC = () => (
-  <section id="faq" className="px-6 md:px-12 py-24 md:py-32 grid lg:grid-cols-[1fr_1.4fr] gap-12">
-    <h2 className={`${DISPLAY} font-extrabold tracking-[-0.03em] text-[clamp(40px,5vw,72px)] leading-[0.95]`}>Questions people ask</h2>
-    <div className="divide-y-2 divide-[#0F1B2D]/10 border-y-2 border-[#0F1B2D]/10">
-      {FAQ.map((f) => (
-        <details key={f.q} className="group py-6">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[20px] font-semibold">
-            {f.q}
-            <span className="shrink-0 w-9 h-9 rounded-full border-2 border-[#0F1B2D] flex items-center justify-center text-xl transition-transform group-open:rotate-45" aria-hidden>+</span>
-          </summary>
-          <p className="mt-4 max-w-[62ch] text-[17px] leading-relaxed text-[#3A4A62]">{f.a}</p>
-        </details>
-      ))}
+  <section id="faq" className={`border-t ${LINE}`}>
+    <div className="max-w-6xl mx-auto px-6 py-24 md:py-32 grid lg:grid-cols-[1fr_1.5fr] gap-12">
+      <h2 className={H2}>Questions</h2>
+      <div className={`border-b ${LINE}`}>
+        {FAQ.map((f) => (
+          <details key={f.q} className={`group border-t ${LINE} py-5`}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[17px] text-white">
+              {f.q}
+              <span className="shrink-0 text-slate-500 text-xl transition-transform group-open:rotate-45" aria-hidden>+</span>
+            </summary>
+            <p className="mt-3 max-w-[62ch] text-[16px] leading-relaxed text-slate-400">{f.a}</p>
+          </details>
+        ))}
+      </div>
     </div>
   </section>
 );
 
 const FinalCta: React.FC = () => (
-  <section className={`${AZURE} text-white px-6 md:px-12 py-24 md:py-32 text-center relative overflow-hidden`}>
-    <h2 className={`${DISPLAY} font-extrabold tracking-[-0.04em] leading-[0.9] text-[clamp(56px,11vw,180px)]`}>Bring your group.</h2>
-    <p className="mt-6 text-[19px] text-white/90">Create a room, share the link, mention @ai.</p>
-    <Link to="/signup" className="mt-10 h-16 px-10 inline-flex items-center rounded-full bg-[#FFC94D] text-[#0F1B2D] text-[19px] font-semibold hover:rotate-2 hover:scale-[1.04] transition-transform">
-      Create your account
-    </Link>
+  <section className={`relative overflow-hidden border-t ${LINE}`}>
+    <div className="absolute left-1/2 top-full -translate-x-1/2 -translate-y-1/2 w-[800px] h-[400px] rounded-full bg-emerald-500/20 blur-[120px]" aria-hidden />
+    <div className="relative max-w-6xl mx-auto px-6 py-28 md:py-36 text-center">
+      <h2 className={`${H2} text-[clamp(40px,6vw,76px)]`}>Bring your group.</h2>
+      <p className="mt-5 text-[18px] text-slate-400">Create a room, share the link, mention @ai.</p>
+      <Link to="/signup" className={`${PRIMARY} mt-9`}>Create your account</Link>
+    </div>
   </section>
 );
 
-/* ---- Small, static illustrations of each feature, drawn with the same parts as the real UI ---- */
+/* ---- Small, static illustrations of each feature, drawn like the real app ---- */
 
-const Panel: React.FC<{ children: React.ReactNode; tilt?: string }> = ({ children, tilt = 'rotate-1' }) => (
-  <div className={`bg-white rounded-[24px] p-6 shadow-[0_20px_60px_-25px_rgba(15,27,45,0.35)] ${tilt} hover:rotate-0 transition-transform duration-500`}>
-    {children}
-  </div>
-);
+const Demo: React.FC<{ children: React.ReactNode }> = ({ children }) => <ol className="space-y-4">{children}</ol>;
 
 function AskDemo() {
   return (
-    <Panel>
-      <Bubble line={{ who: 'Leo', text: '' }} text="@ai what's the cheapest way to get 6 of us to the airport?" />
-      <div className="h-3" />
-      <Bubble line={{ who: 'Azura', ai: true, text: '' }} text="Two rideshares XL come to about $70 total, cheaper than six train tickets at $14 each ($84)." />
-    </Panel>
+    <Demo>
+      <ReplayRow line={{ who: 'Leo', text: '' }} text="@ai what's the cheapest way to get 6 of us to the airport?" />
+      <ReplayRow line={{ who: 'Azura', ai: true, text: '' }} text="Two rideshares XL come to about $70 total, cheaper than six train tickets at $14 each ($84)." />
+    </Demo>
   );
 }
 
 function MemoryDemo() {
   return (
-    <Panel tilt="-rotate-1">
-      <div className="flex items-center gap-3 text-[13px] text-[#5B6B82] mb-3">
-        <span className="px-2 py-0.5 rounded-full bg-[#FFF2CC] text-[#7A5A00] font-semibold">Sep 3</span>
+    <Demo>
+      <li className="flex gap-3 text-[14px] text-slate-500">
+        <span className="shrink-0 w-14 text-slate-400">Sep 3</span>
         <span>Ana: heads up, I'm allergic to peanuts</span>
-      </div>
-      <div className="ml-4 border-l-2 border-dashed border-[#C7D3E6] h-10" aria-hidden />
-      <div className="flex items-center gap-3 text-[13px] text-[#5B6B82] mb-3">
-        <span className="px-2 py-0.5 rounded-full bg-[#EEF2F8] font-semibold">Today</span>
+      </li>
+      <li className="flex gap-3 text-[14px] text-slate-500">
+        <span className="shrink-0 w-14 text-slate-400">Today</span>
         <span>Jon: @ai any food to avoid on Saturday?</span>
-      </div>
-      <Bubble line={{ who: 'Azura', ai: true, text: '' }} text="Ana mentioned a peanut allergy on September 3, so skip anything with peanut sauce." />
-    </Panel>
+      </li>
+      <ReplayRow line={{ who: 'Azura', ai: true, text: '' }} text="Ana mentioned a peanut allergy on September 3, so skip anything with peanut sauce." />
+    </Demo>
   );
 }
 
 function CalendarDemo() {
   return (
-    <Panel>
-      <div className="rounded-2xl border-2 border-[#2E6FE8]/20 overflow-hidden">
-        <div className="px-5 py-4 bg-[#EEF4FF]">
-          <span className="block text-[13px] font-semibold text-[#2E6FE8]">Add to Google Calendar?</span>
-          <span className="block mt-1 text-[18px] font-semibold">Cabin weekend</span>
-          <span className="block text-[14px] text-[#5B6B82]">Fri 14:30 to Sun 18:00</span>
-        </div>
-        <div className="flex gap-2 p-4">
-          <span className="flex-1 h-10 rounded-full bg-[#2E6FE8] text-white text-[14px] font-semibold flex items-center justify-center">Approve</span>
-          <span className="flex-1 h-10 rounded-full border-2 border-[#D5DEEC] text-[14px] font-semibold flex items-center justify-center">Decline</span>
-        </div>
+    <div>
+      <span className="block text-[13px] text-emerald-300">Add to Google Calendar?</span>
+      <span className="block mt-1 text-[18px] text-white font-medium">Cabin weekend</span>
+      <span className="block text-[14px] text-slate-400">Fri 14:30 to Sun 18:00</span>
+      <div className="flex gap-2 mt-5">
+        <span className="flex-1 h-9 rounded-full bg-white text-slate-950 text-[14px] font-medium flex items-center justify-center">Approve</span>
+        <span className="flex-1 h-9 rounded-full border border-white/15 text-[14px] text-slate-300 flex items-center justify-center">Decline</span>
       </div>
-    </Panel>
+    </div>
   );
 }
 
 function PresenceDemo() {
-  const people = [['Priya', '#E9D5FF', true], ['Leo', '#FDE68A', true], ['Sam', '#BAE6FD', false], ['Mia', '#FBCFE8', true]] as const;
+  const people = [['Priya', true], ['Leo', true], ['Sam', false], ['Mia', true]] as const;
   return (
-    <Panel tilt="-rotate-1">
+    <div>
       <ul className="space-y-3">
-        {people.map(([name, bg, online]) => (
+        {people.map(([name, online]) => (
           <li key={name} className="flex items-center gap-3">
-            <span className="relative w-10 h-10 rounded-full flex items-center justify-center font-semibold" style={{ background: bg }}>
+            <span className="relative w-8 h-8 rounded-full bg-slate-700 text-slate-200 text-[13px] flex items-center justify-center">
               {name[0]}
-              {online && <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#22C55E] ring-2 ring-white" />}
+              {online && <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-slate-900" />}
             </span>
-            <span className="font-semibold">{name}</span>
-            <span className="ml-auto text-[13px] text-[#5B6B82]">{online ? 'Online' : 'Last seen 12m ago'}</span>
+            <span className="text-white text-[15px]">{name}</span>
+            <span className="ml-auto text-[13px] text-slate-500">{online ? 'Online' : 'Last seen 12m ago'}</span>
           </li>
         ))}
       </ul>
-      <div className="mt-5 pt-4 border-t border-[#E3EAF5] flex items-center justify-end gap-2 text-[13px] text-[#5B6B82]">
+      <div className={`mt-5 pt-4 border-t ${LINE} flex items-center justify-end gap-2 text-[13px] text-slate-500`}>
         Seen by
         <span className="flex -space-x-1.5">
-          {people.slice(0, 3).map(([n, bg]) => (
-            <span key={n} className="w-6 h-6 rounded-full ring-2 ring-white text-[11px] font-semibold flex items-center justify-center" style={{ background: bg }}>{n[0]}</span>
+          {people.slice(0, 3).map(([n]) => (
+            <span key={n} className="w-5 h-5 rounded-full bg-slate-700 ring-2 ring-slate-900 text-[10px] text-slate-200 flex items-center justify-center">{n[0]}</span>
           ))}
         </span>
       </div>
-    </Panel>
+    </div>
   );
 }
 
 function RoomsDemo() {
-  const rooms = [['#', 'design-crit', 'Public'], ['🔒', 'cabin-weekend', 'Password'], ['👁', 'surprise-party', 'Private, invite only'], ['@', 'Priya', 'Direct message']] as const;
+  const rooms = [['#', 'design-crit', 'Public'], ['#', 'cabin-weekend', 'Password'], ['#', 'surprise-party', 'Invite only'], ['@', 'Priya', 'Direct message']] as const;
   return (
-    <Panel>
-      <ul className="space-y-2">
-        {rooms.map(([icon, name, kind]) => (
-          <li key={name} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-[#EEF2F8]">
-            <span className="w-8 h-8 rounded-lg bg-[#EEF2F8] flex items-center justify-center text-[15px]" aria-hidden>{icon}</span>
-            <span className="font-semibold">{name}</span>
-            <span className="ml-auto text-[13px] text-[#5B6B82]">{kind}</span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
+    <ul className="space-y-1">
+      {rooms.map(([icon, name, kind]) => (
+        <li key={name} className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-white/[0.04]">
+          <span className="w-4 text-slate-500" aria-hidden>{icon}</span>
+          <span className="text-white text-[15px]">{name}</span>
+          <span className="ml-auto text-[13px] text-slate-500">{kind}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
