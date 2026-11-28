@@ -16,7 +16,12 @@ public class AiExecutorConfig {
 
     public static final String AI_EXECUTOR = "aiExecutor";
 
-    @Bean(name = AI_EXECUTOR)
+    /**
+     * Not a default candidate: only code that asks for it by name ({@code @Qualifier(AI_EXECUTOR)}) gets it.
+     * Otherwise Spring Boot treats it as the application's task executor (it would be the only one) and runs
+     * every STOMP inbound/outbound message on these 4 threads, behind blocking AI calls.
+     */
+    @Bean(name = AI_EXECUTOR, defaultCandidate = false)
     public ThreadPoolTaskExecutor aiExecutor(@Value("${app.ai.executor.threads:4}") int threads,
                                              @Value("${app.ai.executor.queue-capacity:50}") int queueCapacity) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
