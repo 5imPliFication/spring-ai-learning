@@ -191,7 +191,12 @@ export class WebSocketService {
   }
 
   /** /app/call/{roomId}/{action}. Returns false while disconnected. */
-  public sendCall(roomId: string, action: 'join' | 'leave' | 'mute' | 'decline' | 'signal', body: object = {}): boolean {
+  public sendCall(
+    roomId: string,
+    action: 'join' | 'leave' | 'mute' | 'decline' | 'signal'
+      | 'azura/add' | 'azura/remove' | 'azura/listening' | 'azura/ask' | 'azura/stop',
+    body: object = {},
+  ): boolean {
     if (!this.client || !this.isConnected) return false;
     this.client.publish({ destination: `/app/call/${roomId}/${action}`, body: JSON.stringify(body) });
     return true;

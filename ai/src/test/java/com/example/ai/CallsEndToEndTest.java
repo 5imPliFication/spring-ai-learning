@@ -62,11 +62,11 @@ class CallsEndToEndTest {
 
         // Carol isn't in the call but sees who is.
         Map<String, Object> state = next(carolCalls, e -> "STATE".equals(e.get("type")) && participantIds(e).size() == 2);
-        assertThat(participantIds(state)).containsExactly(alice.userId(), bob.userId());
+        assertThat(participantIds(state)).containsExactlyInAnyOrder(alice.userId(), bob.userId()); // two sessions: either may land first
 
         String snapshot = client.get("/api/v1/calls", carol);
         assertThat(JsonPath.<List<String>>read(snapshot, "$['" + roomId + "'][*].userId"))
-                .containsExactly(alice.userId(), bob.userId());
+                .containsExactlyInAnyOrder(alice.userId(), bob.userId());
 
         aliceWs.send("/app/call/" + roomId + "/signal",
                 Map.of("to", bob.userId(), "kind", "offer", "data", Map.of("type", "offer", "sdp", "v=0")));
@@ -80,6 +80,9 @@ class CallsEndToEndTest {
         Thread.sleep(500);
         assertThat(bobSignals).isEmpty();
 
+        // Forget the join-time updates, so the next one-person STATE can only be the one after Bob drops.
+        next(aliceCalls, e -> "STATE".equals(e.get("type")) && participantIds(e).size() == 2);
+        aliceCalls.clear();
         bobWs.disconnect();
         Map<String, Object> afterDrop = next(aliceCalls, e -> "STATE".equals(e.get("type")) && participantIds(e).size() == 1);
         assertThat(participantIds(afterDrop)).containsExactly(alice.userId());

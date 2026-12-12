@@ -162,6 +162,32 @@ public class CallService {
         return registry;
     }
 
+    public boolean isInCall(String roomId, String userId) {
+        return registry.isInCall(roomId, userId);
+    }
+
+    public boolean hasAzura(String roomId) {
+        return registry.hasAzura(roomId);
+    }
+
+    /** Adds or removes Azura and tells the room. Only someone in the call may do it. */
+    public boolean setAzura(String roomId, String userId, boolean present) {
+        if (!registry.isInCall(roomId, userId) || !registry.setAzura(roomId, present)) return false;
+        broadcastState(roomId);
+        return true;
+    }
+
+    /** Sends an event to everyone in the call right now. */
+    public void sendToCall(String roomId, CallEvent event) {
+        for (CallRegistry.Participant p : registry.participants(roomId)) {
+            messaging.convertAndSendToUser(p.userId(), CallEvent.QUEUE, event);
+        }
+    }
+
+    public void sendToUser(String userId, CallEvent event) {
+        messaging.convertAndSendToUser(userId, CallEvent.QUEUE, event);
+    }
+
     private void ringIfDirect(String roomId, String callerId, String callerName) {
         // Ring only when the caller is alone: joining a call the other person is already in is answering it.
         if (registry.participants(roomId).size() != 1) return;
@@ -177,7 +203,7 @@ public class CallService {
     /** Everyone who can see the room hears about its call, whether or not they're in it. */
     private void broadcastState(String roomId) {
         try {
-            CallEvent event = CallEvent.state(roomId, toDto(registry.participants(roomId)));
+            CallEvent event = CallEvent.state(roomId, toDto(registry.participants(roomId)), registry.hasAzura(roomId));
             Set<String> recipients = new LinkedHashSet<>();
             roomMembers.findByRoomId(roomId).forEach(m -> recipients.add(m.getUserId()));
             rooms.findByIdAndDeletedAtIsNull(roomId).map(Room::getCreatedBy).ifPresent(recipients::add);

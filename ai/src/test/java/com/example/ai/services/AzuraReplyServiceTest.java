@@ -293,4 +293,71 @@ class AzuraReplyServiceTest {
         assertThat(error.streamId()).isEqualTo(events.get(1).streamId());
         verify(azuraService, never()).saveAzuraMessage(anyString(), anyString(), ArgumentMatchers.<Usage>any(), any());
     }
+
+    // ---- voice ----
+
+    static final class RecordingSink implements AzuraReplyService.VoiceSink {
+        final List<String> said = new java.util.ArrayList<>();
+        boolean done;
+        String failure;
+
+        @Override public void sentence(String text) { said.add(text); }
+        @Override public void done() { done = true; }
+        @Override public void failed(String message) { failure = message; }
+    }
+
+    @Test
+    void voiceReplyIsSpokenSentenceBySentenceAndSavedToChat() {
+        when(rateLimitService.tryConsumeAi("u1")).thenReturn(new RateLimitService.Decision(true, 0));
+        when(azuraService.streamVoiceResponse("room1", "u1"))
+                .thenReturn(Flux.just(chunk("Sure. You have "), chunk("two **meetings** tomorrow! "), chunk("First at nine")));
+        String raw = "Sure. You have two **meetings** tomorrow! First at nine";
+        when(azuraService.processActionToken(raw, "u1")).thenReturn(new AzuraService.ProcessedAiResponse(raw, null));
+        RoomMessage saved = RoomMessage.builder().id(7L).roomId("room1").content(raw).build();
+        when(azuraService.saveAzuraMessage(eq("room1"), eq(raw), ArgumentMatchers.<Usage>any(), any())).thenReturn(saved);
+
+        RecordingSink sink = new RecordingSink();
+        service.requestVoiceReply("room1", "u1", "General", sink);
+
+        assertThat(sink.said).containsExactly("Sure.", "You have two meetings tomorrow!", "First at nine");
+        assertThat(sink.done).isTrue();
+        verify(messagingTemplate).convertAndSend(eq("/topic/room/room1"),
+                ArgumentMatchers.<Object>argThat(m -> m instanceof ChatMessage c && "CHAT".equals(c.type()) && raw.equals(c.content())));
+        verifyNoInteractions(notificationService); // they heard it in the call
+    }
+
+    @Test
+    void voiceReplyNeverSpeaksTheActionMarker() {
+        when(rateLimitService.tryConsumeAi("u1")).thenReturn(new RateLimitService.Decision(true, 0));
+        String marker = "AZURA_ACTION_123e4567-e89b-12d3-a456-426614174000";
+        when(azuraService.streamVoiceResponse("room1", "u1")).thenReturn(Flux.just(chunk(marker)));
+        when(azuraService.processActionToken(marker, "u1"))
+                .thenReturn(new AzuraService.ProcessedAiResponse("A calendar action is waiting for your approval.", null));
+        when(azuraService.saveAzuraMessage(anyString(), anyString(), ArgumentMatchers.<Usage>any(), any()))
+                .thenReturn(RoomMessage.builder().id(8L).build());
+
+        RecordingSink sink = new RecordingSink();
+        service.requestVoiceReply("room1", "u1", "General", sink);
+
+        assertThat(sink.said).singleElement().asString().contains("Confirm it on screen").doesNotContain("AZURA_ACTION");
+    }
+
+    @Test
+    void rateLimitedVoiceQuestionFailsWithoutCallingTheModel() {
+        when(rateLimitService.tryConsumeAi("u1")).thenReturn(new RateLimitService.Decision(false, 30));
+        RecordingSink sink = new RecordingSink();
+        service.requestVoiceReply("room1", "u1", "General", sink);
+        assertThat(sink.failure).contains("30s");
+        verifyNoInteractions(azuraService);
+    }
+
+    @Test
+    void modelErrorFailsTheVoiceTurn() {
+        when(rateLimitService.tryConsumeAi("u1")).thenReturn(new RateLimitService.Decision(true, 0));
+        when(azuraService.streamVoiceResponse("room1", "u1")).thenReturn(Flux.error(new RuntimeException("boom")));
+        RecordingSink sink = new RecordingSink();
+        service.requestVoiceReply("room1", "u1", "General", sink);
+        assertThat(sink.failure).isNotNull();
+        assertThat(sink.done).isFalse();
+    }
 }

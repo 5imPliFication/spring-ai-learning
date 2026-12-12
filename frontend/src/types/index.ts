@@ -235,12 +235,18 @@ export interface CallParticipant {
 
 /** /user/queue/calls: see CallEvent.java for what each type means. */
 export interface CallEvent {
-  type: 'STATE' | 'RING' | 'DECLINED' | 'TAKEN_OVER' | 'FULL';
+  type: 'STATE' | 'RING' | 'DECLINED' | 'TAKEN_OVER' | 'FULL'
+    | 'AZURA_LISTENING' | 'AZURA_LISTENING_END' | 'AZURA_ASKED' | 'AZURA_SAY' | 'AZURA_DONE' | 'AZURA_STOP' | 'AZURA_ERROR';
   roomId: string;
   participants?: CallParticipant[];
+  /** STATE: whether Azura is in the call. */
+  azura?: boolean;
   fromUserId?: string;
   fromName?: string;
   clientId?: string;
+  /** AZURA_ASKED: the question; AZURA_SAY: a sentence to speak; AZURA_ERROR: why there's no answer. */
+  text?: string;
+  seq?: number;
 }
 
 /** /user/queue/call-signal: WebRTC setup from another participant. */

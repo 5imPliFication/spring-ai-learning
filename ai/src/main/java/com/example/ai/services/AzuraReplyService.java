@@ -123,6 +123,82 @@ public class AzuraReplyService {
         }
     }
 
+    /** Where a spoken reply goes, sentence by sentence. Called from the AI executor thread. */
+    public interface VoiceSink {
+        void sentence(String text);
+
+        /** The reply is complete and saved to the room chat. */
+        void done();
+
+        /** No reply: rate limited, busy, or the model failed. {@code message} is for the person who asked. */
+        void failed(String message);
+    }
+
+    /**
+     * Like {@link #requestReply} for a question asked out loud in a call: the same rate limit, AI pool, tools and
+     * saved chat message, but the text also goes to {@code sink} one sentence at a time, cleaned up for speech.
+     */
+    public void requestVoiceReply(String roomId, String requesterId, String roomName, VoiceSink sink) {
+        RateLimitService.Decision decision = rateLimitService.tryConsumeAi(requesterId);
+        if (!decision.allowed()) {
+            countRejected("rate_limited");
+            sink.failed("You're asking " + aiName + " too often. Try again in " + decision.retryAfterSeconds() + "s.");
+            return;
+        }
+        try {
+            aiExecutor.execute(() -> generateVoice(roomId, requesterId, roomName, sink));
+        } catch (TaskRejectedException e) {
+            countRejected("busy");
+            sink.failed(aiName + " is busy right now. Please try again in a moment.");
+        }
+    }
+
+    void generateVoice(String roomId, String requesterId, String roomName, VoiceSink sink) {
+        String topic = "/topic/room/" + roomId;
+        Timer.Sample sample = Timer.start(meters);
+        String outcome = "success";
+        StreamingText text = new StreamingText();
+        Usage[] usage = new Usage[1];
+        int[] spoken = {0};
+        try {
+            messagingTemplate.convertAndSend(topic, ChatMessage.typing(AI_SENDER_ID, aiName));
+            azuraService.streamVoiceResponse(roomId, requesterId)
+                    .timeout(streamTimeout)
+                    .doOnNext(chunk -> {
+                        if (chunk == null) return;
+                        Usage u = chunk.getMetadata() != null ? chunk.getMetadata().getUsage() : null;
+                        if (u != null && u.getTotalTokens() != null && u.getTotalTokens() > 0) usage[0] = u;
+                        if (chunk.getResult() == null || chunk.getResult().getOutput() == null) return;
+                        text.append(chunk.getResult().getOutput().getText());
+                        // visible() hides action markers, so they are never spoken.
+                        SpokenText.Split split = SpokenText.sentences(text.visible(), spoken[0]);
+                        split.sentences().forEach(sink::sentence);
+                        spoken[0] = split.next();
+                    })
+                    .blockLast(streamTimeout.plusSeconds(5));
+            String rest = SpokenText.rest(text.visible(), spoken[0]);
+            if (!rest.isEmpty()) sink.sentence(rest);
+
+            if (text.visible().isBlank()) {
+                sink.sentence(text.raw().contains(StreamingText.MARKER)
+                        ? "I've drafted that for your calendar. Confirm it on screen."
+                        : "Sorry, I couldn't come up with an answer. Try asking again.");
+            }
+            publishFinal(topic, roomId, requesterId, roomName, text.raw(), usage[0], null, false);
+            sink.done();
+        } catch (Exception e) {
+            outcome = "error";
+            log.error("Voice reply failed in room {}", roomId, e);
+            sink.failed(aiName + " couldn't answer that. Please try again.");
+        } finally {
+            sample.stop(Timer.builder("ai.reply.duration")
+                    .description("Time from starting an AI reply to its final message")
+                    .tag("outcome", outcome).tag("streaming", "voice")
+                    .register(meters));
+            messagingTemplate.convertAndSend(topic, ChatMessage.idle(AI_SENDER_ID, aiName));
+        }
+    }
+
     void generateAndBroadcast(String roomId, String requesterId, String roomName) {
         String topic = "/topic/room/" + roomId;
         Timer.Sample sample = Timer.start(meters);
@@ -153,7 +229,7 @@ public class AzuraReplyService {
                 : null;
         Usage usage = chatResponse != null && chatResponse.getMetadata() != null
                 ? chatResponse.getMetadata().getUsage() : null;
-        publishFinal(topic, roomId, requesterId, roomName, responseText, usage, null);
+        publishFinal(topic, roomId, requesterId, roomName, responseText, usage, null, true);
     }
 
     /**
@@ -173,7 +249,7 @@ public class AzuraReplyService {
                     .doOnNext(chunk -> onChunk(topic, streamId, state, chunk))
                     .blockLast(streamTimeout.plusSeconds(5));
             flush(topic, streamId, state, true); // whatever the throttle held back
-            publishFinal(topic, roomId, requesterId, roomName, state.text.raw(), state.usage, streamId);
+            publishFinal(topic, roomId, requesterId, roomName, state.text.raw(), state.usage, streamId, true);
         } catch (RuntimeException e) {
             // Clients only drop a bubble that is still streaming, so this is harmless if the final CHAT went out.
             // Every client in the room shows a toast for this event.
@@ -225,7 +301,7 @@ public class AzuraReplyService {
     }
 
     private void publishFinal(String topic, String roomId, String requesterId, String roomName,
-                              String rawText, Usage usage, String streamId) {
+                              String rawText, Usage usage, String streamId, boolean notifyIfAway) {
         AzuraService.ProcessedAiResponse processed = azuraService.processActionToken(rawText, requesterId);
         String content = finalContent(processed);
         RoomMessage aiMsg = azuraService.saveAzuraMessage(roomId, content, usage, processed.actionCard());
@@ -236,6 +312,7 @@ public class AzuraReplyService {
                 : ChatMessage.chat(aiMsg.getId(), AI_SENDER_ID, aiName, content);
         messagingTemplate.convertAndSend(topic, streamId != null ? message.withStreamId(streamId) : message);
 
+        if (!notifyIfAway) return; // heard it in the call
         try {
             notifyRequesterIfAway(roomId, requesterId, roomName, content);
         } catch (RuntimeException e) {

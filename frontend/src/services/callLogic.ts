@@ -61,3 +61,43 @@ export function speakingWithHold(level: number, lastLoudAt: number, now: number)
   if (level > SPEAKING_LEVEL) return { speaking: true, lastLoudAt: now };
   return { speaking: now - lastLoudAt < SPEAKING_HOLD_MS, lastLoudAt };
 }
+
+// ---- asking Azura ----
+
+/** Quiet for this long after speaking = the question is finished. */
+export const ASK_SILENCE_MS = 1200;
+/** Nothing said this long after pressing "Ask Azura" = never mind. */
+export const ASK_NO_SPEECH_MS = 6000;
+/** A question can't run longer than this. */
+export const ASK_MAX_MS = 20_000;
+
+export interface AskVad {
+  startedAt: number;
+  /** When speech was first heard, or null while still waiting for it. */
+  heardAt: number | null;
+  lastLoudAt: number;
+}
+
+export function startAskVad(now: number): AskVad {
+  return { startedAt: now, heardAt: null, lastLoudAt: now };
+}
+
+/**
+ * One step of end-of-question detection from the mic level: keep listening, send what was said, or give up
+ * because nothing was said.
+ */
+export function askVadStep(vad: AskVad, level: number, now: number): { vad: AskVad; result: 'continue' | 'send' | 'cancel' } {
+  let next = vad;
+  if (level > SPEAKING_LEVEL) next = { ...vad, heardAt: vad.heardAt ?? now, lastLoudAt: now };
+  if (next.heardAt === null) {
+    return { vad: next, result: now - next.startedAt >= ASK_NO_SPEECH_MS ? 'cancel' : 'continue' };
+  }
+  if (now - next.lastLoudAt >= ASK_SILENCE_MS || now - next.startedAt >= ASK_MAX_MS) return { vad: next, result: 'send' };
+  return { vad: next, result: 'continue' };
+}
+
+/** A safety net for speech that never reports its end (it happens in Chrome): a generous guess at its length. */
+export function speechTimeoutMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return 4000 + words * 500;
+}

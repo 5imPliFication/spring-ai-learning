@@ -2,7 +2,11 @@ import { useSyncExternalStore } from 'react';
 import type { CallEvent, CallParticipant, CallSignal } from '../types';
 import { callApi } from './api';
 import { wsService } from './websocket';
-import { peerChanges, RING_TIMEOUT_MS, rms, shouldOffer, speakingWithHold, withCallState } from './callLogic';
+import {
+  askVadStep, peerChanges, RING_TIMEOUT_MS, rms, shouldOffer, speakingWithHold, startAskVad, withCallState,
+  type AskVad,
+} from './callLogic';
+import { Speaker, speechRecognitionSupported, startRecognizer, type Recognizer } from './azuraVoice';
 
 /**
  * Voice calls in the browser: one per room, audio sent directly between browsers (a full mesh of
@@ -26,6 +30,17 @@ export interface IncomingCall {
   fromName: string;
 }
 
+/** Azura in my call: who is asking her what, and what she's answering. */
+export interface AzuraState {
+  phase: 'idle' | 'listening' | 'thinking' | 'speaking';
+  askerId: string | null;
+  askerName: string | null;
+  /** The question: live while it's being spoken, then as sent. Kept after she answers, as a caption. */
+  question: string;
+  /** What she has said so far. */
+  answer: string;
+}
+
 export interface CallState {
   /** Calls going on in my rooms, whether or not I'm in them. */
   calls: Record<string, CallParticipant[]>;
@@ -35,6 +50,9 @@ export interface CallState {
   /** userId → connection state of the audio link to them. */
   links: Record<string, RTCPeerConnectionState>;
   incoming: IncomingCall | null;
+  /** roomId → Azura has been added to that call. */
+  azuraRooms: Record<string, boolean>;
+  azura: AzuraState;
 }
 
 interface Peer {
@@ -54,7 +72,8 @@ interface Meter {
   lastLoudAt: number;
 }
 
-const INITIAL: CallState = { calls: {}, active: null, speaking: {}, links: {}, incoming: null };
+const AZURA_IDLE: AzuraState = { phase: 'idle', askerId: null, askerName: null, question: '', answer: '' };
+const INITIAL: CallState = { calls: {}, active: null, speaking: {}, links: {}, incoming: null, azuraRooms: {}, azura: AZURA_IDLE };
 const FALLBACK_ICE: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
 function newClientId(): string {
@@ -85,6 +104,25 @@ class CallManager {
   private mutedBeforeDeafen = false;
   /** Bumped on every join and teardown, so an async join that was overtaken stops. */
   private generation = 0;
+
+  // Azura
+  private recognizer: Recognizer | null = null;
+  /** End-of-question detection, while I'm asking. Measured on a copy of my mic track that stays on when muted. */
+  private askVad: AskVad | null = null;
+  private askMeter: Meter | null = null;
+  private askTrack: MediaStreamTrack | null = null;
+  /** The server said she's finished; once the last sentence is spoken, the turn is over. */
+  private azuraDone = false;
+  /** While she speaks, everyone's mic is off, or the call would hear her again through their speakers. */
+  private azuraHasFloor = false;
+  private speaker = new Speaker(
+    () => { this.azuraHasFloor = true; this.applyMic(); },
+    () => {
+      this.azuraHasFloor = false;
+      this.applyMic();
+      if (this.azuraDone && this.state.azura.phase === 'speaking') this.setAzura({ phase: 'idle' });
+    },
+  );
 
   // ---- store ----
 
@@ -261,14 +299,16 @@ class CallManager {
   private setMuted(muted: boolean) {
     const active = this.state.active;
     if (!active) return;
-    this.localStream?.getAudioTracks().forEach((t) => { t.enabled = !muted; });
     if (active.muted !== muted && !active.starting) wsService.sendCall(active.roomId, 'mute', { muted });
     this.set({ active: { ...this.state.active!, muted } });
+    this.applyMic();
   }
 
   private setDeafened(deafened: boolean) {
     if (!this.state.active) return;
     this.peers.forEach((p) => { p.audio.muted = deafened; });
+    this.speaker.silent = deafened;
+    if (deafened) this.speaker.cancel();
     this.set({ active: { ...this.state.active, deafened } });
   }
 
@@ -279,7 +319,12 @@ class CallManager {
     switch (e.type) {
       case 'STATE': {
         const participants = e.participants ?? [];
-        this.set({ calls: withCallState(this.state.calls, e.roomId, participants) });
+        const azuraRooms = { ...this.state.azuraRooms };
+        if (e.azura && participants.length > 0) azuraRooms[e.roomId] = true;
+        else delete azuraRooms[e.roomId];
+        this.set({ calls: withCallState(this.state.calls, e.roomId, participants), azuraRooms });
+        // Azura left the call: drop whatever she was doing and the old captions.
+        if (active?.roomId === e.roomId && !azuraRooms[e.roomId] && this.state.azura !== AZURA_IDLE) this.resetAzura();
         if (this.state.incoming?.roomId === e.roomId && participants.length === 0) this.dismissIncoming();
         if (active?.roomId === e.roomId) this.syncPeers();
         return;
@@ -305,6 +350,9 @@ class CallManager {
           this.teardown();
           this.notice('This call is full.');
         }
+        return;
+      default:
+        if (active?.roomId === e.roomId) this.onAzuraEvent(e);
     }
   }
 
@@ -447,7 +495,153 @@ class CallManager {
     this.audioCtx?.close().catch(() => {});
     this.audioCtx = null;
     this.mutedBeforeDeafen = false;
+    this.resetAzura();
+    this.speaker.silent = false;
     this.set({ active: null, speaking: {}, links: {} });
+  }
+
+  // ---- Azura ----
+
+  addAzura() {
+    const active = this.state.active;
+    if (active && !active.starting) wsService.sendCall(active.roomId, 'azura/add');
+  }
+
+  removeAzura() {
+    const active = this.state.active;
+    if (active && !active.starting) wsService.sendCall(active.roomId, 'azura/remove');
+  }
+
+  /** Whether I could press "Ask Azura" right now, and if not, why. */
+  askBlockedReason(): string | null {
+    const { active, azura, azuraRooms } = this.state;
+    if (!active || active.starting || !azuraRooms[active.roomId]) return 'Add Azura to the call first';
+    if (!speechRecognitionSupported()) return "This browser can't recognise speech (try Chrome or Edge)";
+    if (azura.phase === 'listening') return azura.askerId === this.me ? null : `${azura.askerName ?? 'Someone'} is asking`;
+    if (azura.phase !== 'idle') return 'Azura is answering';
+    return null;
+  }
+
+  /** "Hey Azura": listen to my question until I stop talking, then send it. */
+  askAzura() {
+    const active = this.state.active;
+    if (!active || !this.me || this.askBlockedReason() !== null || this.state.azura.phase === 'listening') return;
+    const recognizer = startRecognizer(
+      (text) => { if (this.recognizer === recognizer) this.setAzura({ question: text }); },
+      (error) => {
+        if (this.recognizer !== recognizer) return;
+        this.notice(error === 'not-allowed' ? 'Allow microphone access to ask Azura.' : "Speech recognition isn't working here.");
+        void this.finishAsk(false);
+      },
+    );
+    if (!recognizer) {
+      this.notice("Couldn't start listening.");
+      return;
+    }
+    this.recognizer = recognizer;
+    const track = this.localStream?.getAudioTracks()[0]?.clone() ?? null;
+    if (track) {
+      track.enabled = true;
+      this.askTrack = track;
+      this.askMeter = this.createMeter(new MediaStream([track]));
+    }
+    this.askVad = startAskVad(performance.now());
+    this.setAzura({ phase: 'listening', askerId: this.me, askerName: 'You', question: '', answer: '' });
+    wsService.sendCall(active.roomId, 'azura/listening', { listening: true });
+  }
+
+  /** Send the question now (or press Escape to drop it). */
+  async finishAsk(send: boolean) {
+    const recognizer = this.recognizer;
+    if (!recognizer) return;
+    this.recognizer = null;
+    this.stopAskMeter();
+    const question = send ? (await recognizer.finish()).trim() : (recognizer.abort(), '');
+    const active = this.state.active;
+    if (!active) return;
+    if (question) {
+      this.setAzura({ phase: 'thinking', question });
+      wsService.sendCall(active.roomId, 'azura/ask', { question });
+    } else {
+      if (send) this.notice("Didn't catch that. Try again.");
+      this.setAzura({ phase: 'idle', askerId: null, askerName: null, question: '' });
+      wsService.sendCall(active.roomId, 'azura/listening', { listening: false });
+    }
+  }
+
+  /** Cut Azura off, for everyone in the call. */
+  stopAzura() {
+    const active = this.state.active;
+    if (active) wsService.sendCall(active.roomId, 'azura/stop');
+    this.speaker.cancel();
+  }
+
+  private onAzuraEvent(e: CallEvent) {
+    const azura = this.state.azura;
+    switch (e.type) {
+      case 'AZURA_LISTENING':
+        if (e.fromUserId !== this.me) {
+          this.setAzura({ phase: 'listening', askerId: e.fromUserId ?? null, askerName: e.fromName ?? null, question: '', answer: '' });
+        }
+        return;
+      case 'AZURA_LISTENING_END':
+        if (azura.phase === 'listening' && azura.askerId !== this.me) this.setAzura({ phase: 'idle', askerId: null, askerName: null });
+        return;
+      case 'AZURA_ASKED':
+        this.azuraDone = false;
+        this.setAzura({
+          phase: 'thinking',
+          askerId: e.fromUserId ?? null,
+          askerName: e.fromUserId === this.me ? 'You' : e.fromName ?? null,
+          question: e.text ?? '',
+          answer: '',
+        });
+        return;
+      case 'AZURA_SAY':
+        if (azura.phase === 'idle' || !e.text) return; // stopped meanwhile
+        this.setAzura({ phase: 'speaking', answer: azura.answer ? `${azura.answer} ${e.text}` : e.text });
+        this.speaker.speak(e.text);
+        return;
+      case 'AZURA_DONE':
+        this.azuraDone = true;
+        if (!this.speaker.speaking) this.setAzura({ phase: 'idle' });
+        return;
+      case 'AZURA_STOP':
+        this.speaker.cancel();
+        this.setAzura({ phase: 'idle' });
+        return;
+      case 'AZURA_ERROR':
+        if (e.text) this.notice(e.text);
+        if (azura.askerId === this.me) this.setAzura({ phase: 'idle' });
+    }
+  }
+
+  private setAzura(patch: Partial<AzuraState>) {
+    this.set({ azura: { ...this.state.azura, ...patch } });
+  }
+
+  private resetAzura() {
+    this.recognizer?.abort();
+    this.recognizer = null;
+    this.stopAskMeter();
+    this.speaker.cancel();
+    this.azuraDone = false;
+    this.azuraHasFloor = false;
+    this.set({ azura: AZURA_IDLE });
+  }
+
+  private stopAskMeter() {
+    this.askVad = null;
+    this.askMeter?.source.disconnect();
+    this.askMeter = null;
+    this.askTrack?.stop();
+    this.askTrack = null;
+  }
+
+  /** My mic is live unless I muted it or Azura has the floor. */
+  private applyMic() {
+    const live = !!this.state.active && !this.state.active.muted && !this.azuraHasFloor;
+    this.localStream?.getAudioTracks().forEach((t) => { t.enabled = live; });
   }
 
   // ---- speaking indicators ----
@@ -477,7 +671,13 @@ class CallManager {
         meter.lastLoudAt = result.lastLoudAt;
         if (result.speaking) next[id] = true;
       };
-      if (this.me) measure(this.me, this.localMeter, !!this.state.active?.muted);
+      if (this.me) measure(this.me, this.localMeter, !!this.state.active?.muted || this.azuraHasFloor);
+      if (this.askVad && this.askMeter) {
+        this.askMeter.analyser.getFloatTimeDomainData(this.askMeter.buffer);
+        const step = askVadStep(this.askVad, rms(this.askMeter.buffer), now);
+        this.askVad = step.vad;
+        if (step.result !== 'continue') void this.finishAsk(step.result === 'send');
+      }
       this.peers.forEach((peer, id) => measure(id, peer.meter, false));
 
       const prev = this.state.speaking;

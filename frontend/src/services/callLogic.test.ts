@@ -41,3 +41,27 @@ describe('speaking', () => {
     expect(speakingWithHold(0, 1000, 1000 + SPEAKING_HOLD_MS + 1).speaking).toBe(false);
   });
 });
+
+describe('asking Azura: end of question', () => {
+  it('waits for speech, then sends after 1.2 s of quiet', async () => {
+    const { startAskVad, askVadStep, ASK_SILENCE_MS } = await import('./callLogic');
+    let vad = startAskVad(0);
+    let step = askVadStep(vad, 0, 2000);
+    expect(step.result).toBe('continue'); // still waiting for them to start
+    vad = askVadStep(step.vad, 0.1, 2500).vad; // talking
+    vad = askVadStep(vad, 0.1, 3000).vad;
+    expect(askVadStep(vad, 0, 3000 + ASK_SILENCE_MS - 1).result).toBe('continue'); // a pause between words
+    expect(askVadStep(vad, 0, 3000 + ASK_SILENCE_MS).result).toBe('send');
+  });
+
+  it('gives up when nothing is said', async () => {
+    const { startAskVad, askVadStep, ASK_NO_SPEECH_MS } = await import('./callLogic');
+    expect(askVadStep(startAskVad(0), 0, ASK_NO_SPEECH_MS).result).toBe('cancel');
+  });
+
+  it('cuts off a question that runs too long', async () => {
+    const { startAskVad, askVadStep, ASK_MAX_MS } = await import('./callLogic');
+    const vad = askVadStep(startAskVad(0), 0.1, 100).vad;
+    expect(askVadStep(vad, 0.1, ASK_MAX_MS).result).toBe('send');
+  });
+});

@@ -1,6 +1,8 @@
 package com.example.ai.controller;
 
+import com.example.ai.calls.AzuraCallService;
 import com.example.ai.calls.CallService;
+import com.example.ai.dto.AzuraAskRequest;
 import com.example.ai.dto.CallRequest;
 import com.example.ai.dto.CallSignal;
 import com.example.ai.entity.User;
@@ -20,6 +22,7 @@ import java.security.Principal;
 public class CallWebSocketController {
 
     private final CallService calls;
+    private final AzuraCallService azura;
 
     @MessageMapping("/call/{roomId}/join")
     public void join(@DestinationVariable String roomId, Principal principal, CallRequest request,
@@ -55,6 +58,39 @@ public class CallWebSocketController {
         User user = user(principal);
         if (user == null) return;
         calls.relay(roomId, user.getId(), signal);
+    }
+
+    @MessageMapping("/call/{roomId}/azura/add")
+    public void addAzura(@DestinationVariable String roomId, Principal principal) {
+        User user = user(principal);
+        if (user != null) azura.add(roomId, user.getId());
+    }
+
+    @MessageMapping("/call/{roomId}/azura/remove")
+    public void removeAzura(@DestinationVariable String roomId, Principal principal) {
+        User user = user(principal);
+        if (user != null) azura.remove(roomId, user.getId());
+    }
+
+    @MessageMapping("/call/{roomId}/azura/listening")
+    public void listening(@DestinationVariable String roomId, Principal principal, AzuraAskRequest request) {
+        User user = user(principal);
+        if (user == null) return;
+        boolean on = request == null || request.listening() == null || request.listening();
+        azura.listening(roomId, user.getId(), user.getDisplayName(), on);
+    }
+
+    @MessageMapping("/call/{roomId}/azura/ask")
+    public void ask(@DestinationVariable String roomId, Principal principal, AzuraAskRequest request) {
+        User user = user(principal);
+        if (user == null || request == null) return;
+        azura.ask(roomId, user.getId(), user.getDisplayName(), request.question());
+    }
+
+    @MessageMapping("/call/{roomId}/azura/stop")
+    public void stopAzura(@DestinationVariable String roomId, Principal principal) {
+        User user = user(principal);
+        if (user != null) azura.stop(roomId, user.getId(), user.getDisplayName());
     }
 
     private static User user(Principal principal) {

@@ -46,6 +46,8 @@ public final class CallRegistry {
     /** roomId → participants by userId, in join order. */
     private final Map<String, LinkedHashMap<String, Participant>> calls = new HashMap<>();
     private final Map<String, String> roomByUser = new HashMap<>();
+    /** Calls Azura has been added to. She leaves when the call ends. */
+    private final java.util.Set<String> azuraRooms = new java.util.HashSet<>();
 
     public CallRegistry(int maxParticipants, Clock clock) {
         this.maxParticipants = maxParticipants;
@@ -131,6 +133,16 @@ public final class CallRegistry {
         return result;
     }
 
+    /** Adds or removes Azura; only for a call that exists. Returns whether anything changed. */
+    public synchronized boolean setAzura(String roomId, boolean present) {
+        if (!calls.containsKey(roomId)) return false;
+        return present ? azuraRooms.add(roomId) : azuraRooms.remove(roomId);
+    }
+
+    public synchronized boolean hasAzura(String roomId) {
+        return azuraRooms.contains(roomId);
+    }
+
     public synchronized int activeCalls() {
         return calls.size();
     }
@@ -148,7 +160,10 @@ public final class CallRegistry {
         LinkedHashMap<String, Participant> call = calls.get(roomId);
         if (call == null) return;
         call.remove(userId);
-        if (call.isEmpty()) calls.remove(roomId);
+        if (call.isEmpty()) {
+            calls.remove(roomId);
+            azuraRooms.remove(roomId);
+        }
         roomByUser.remove(userId, roomId);
     }
 }

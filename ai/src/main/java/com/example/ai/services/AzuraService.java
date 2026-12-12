@@ -97,15 +97,32 @@ public class AzuraService {
 
     /** One blocking model call; returns the complete reply. */
     public ChatResponse generateResponse(String roomId, String requesterId) {
-        return buildPrompt(roomId, requesterId).call().chatResponse();
+        return buildPrompt(roomId, requesterId, false).call().chatResponse();
     }
 
     /** The same request, streamed. Tool calls still run between chunks. */
     public Flux<ChatResponse> streamResponse(String roomId, String requesterId) {
-        return buildPrompt(roomId, requesterId).stream().chatResponse();
+        return buildPrompt(roomId, requesterId, false).stream().chatResponse();
     }
 
-    private ChatClient.ChatClientRequestSpec buildPrompt(String roomId, String requesterId) {
+    /**
+     * A reply to be spoken aloud in a voice call. The question is already saved as the requester's newest message,
+     * so context, memory recall and tools work exactly as in chat; only the instructions differ.
+     */
+    public Flux<ChatResponse> streamVoiceResponse(String roomId, String requesterId) {
+        return buildPrompt(roomId, requesterId, true).stream().chatResponse();
+    }
+
+    static final String VOICE_INSTRUCTIONS = """
+            You are in a voice call and your reply will be read aloud by text-to-speech.
+            The last message in the chat is a question someone just asked you out loud; it was transcribed from speech,
+            so it may contain recognition mistakes: answer what they most likely meant.
+            Answer in one to three short spoken sentences. No markdown, no lists, no emoji, no URLs, no code.
+            Write numbers, times and dates the way you would say them.
+            If you staged a calendar action, say briefly what it is and that they can confirm it on screen.
+            """;
+
+    private ChatClient.ChatClientRequestSpec buildPrompt(String roomId, String requesterId, boolean voice) {
         List<RoomMessage> recent = new ArrayList<>(roomMessageRepository.findByRoomIdAndDeletedAtIsNullOrderByCreatedAtDesc(
                 roomId, PageRequest.of(0, Math.max(1, contextMessagesCount))));
         Collections.reverse(recent); // chronological
@@ -125,11 +142,13 @@ public class AzuraService {
             You must respond casually and directly, like a friend in the chat. Keep it short and conversational.
             Do NOT use bullet points, numbered lists, or formal language.
             Just give the direct answer. Be helpful but brief.
-            """.formatted(aiName, systemPromptConfig, currentDateTimeHint());
+            """.formatted(aiName, systemPromptConfig, currentDateTimeHint())
+                + (voice ? VOICE_INSTRUCTIONS : "");
 
         String userPrompt = buildMemoryBlock(recalled, names)
                 + "Here's the recent chat:\n" + buildTranscript(recent, names)
-                + "\nNow respond to the conversation above.";
+                + (voice ? "\nNow answer the spoken question above, out loud."
+                         : "\nNow respond to the conversation above.");
 
         var prompt = chatClient.prompt()
                 .system(fullSystemPrompt)
