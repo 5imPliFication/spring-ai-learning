@@ -1,7 +1,7 @@
 import { Client } from '@stomp/stompjs';
 import type { StompSubscription, StompHeaders } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
-import type { ChatMessagePayload, AppNotification, UserNotice } from '../types';
+import type { ChatMessagePayload, AppNotification, UserNotice, CallEvent, CallSignal } from '../types';
 import { API_BASE_URL } from './config';
 import { ensureFreshAccessToken } from './session';
 import type { PresenceEventPayload } from './presence';
@@ -13,6 +13,8 @@ export class WebSocketService {
   /** Every active topic's handler, kept so subscriptions can be re-made after a reconnect. */
   private callbacks = new Map<string, (frame: any) => void>();
   private isConnected = false;
+  /** Run on every successful (re)connect, e.g. to re-announce being in a call: the server forgot the old session. */
+  private connectListeners = new Set<() => void>();
 
   /**
    * Connects (and keeps reconnecting) with a fresh access token each time: the server checks the token only on
@@ -38,6 +40,7 @@ export class WebSocketService {
         this.isConnected = true;
         console.log('[WebSocket] Connected');
         this.resubscribeAll();
+        this.connectListeners.forEach((l) => l());
         if (onConnected) onConnected();
       },
       onStompError: (frame) => {
@@ -152,6 +155,48 @@ export class WebSocketService {
     this.client.publish({ destination: `/app/read/${roomId}`, body: JSON.stringify({ messageId }) });
   }
 
+  public onConnect(listener: () => void): () => void {
+    this.connectListeners.add(listener);
+    return () => this.connectListeners.delete(listener);
+  }
+
+  public get connected(): boolean {
+    return this.isConnected;
+  }
+
+  /** Voice-call news for this user (who's in which call, rings). */
+  public subscribeToCalls(onEvent: (event: CallEvent) => void): () => void {
+    const topic = '/user/queue/calls';
+    this.subscribe(topic, (frame) => {
+      try {
+        onEvent(JSON.parse(frame.body) as CallEvent);
+      } catch (err) {
+        console.error('[WebSocket] Error parsing call event:', err);
+      }
+    });
+    return () => this.unsubscribeTopic(topic);
+  }
+
+  /** WebRTC setup messages from other people in my call. */
+  public subscribeToCallSignals(onSignal: (signal: CallSignal) => void): () => void {
+    const topic = '/user/queue/call-signal';
+    this.subscribe(topic, (frame) => {
+      try {
+        onSignal(JSON.parse(frame.body) as CallSignal);
+      } catch (err) {
+        console.error('[WebSocket] Error parsing call signal:', err);
+      }
+    });
+    return () => this.unsubscribeTopic(topic);
+  }
+
+  /** /app/call/{roomId}/{action}. Returns false while disconnected. */
+  public sendCall(roomId: string, action: 'join' | 'leave' | 'mute' | 'decline' | 'signal', body: object = {}): boolean {
+    if (!this.client || !this.isConnected) return false;
+    this.client.publish({ destination: `/app/call/${roomId}/${action}`, body: JSON.stringify(body) });
+    return true;
+  }
+
   private unsubscribeTopic(topic: string): void {
     this.subscriptions.get(topic)?.unsubscribe();
     this.subscriptions.delete(topic);
@@ -180,6 +225,7 @@ export class WebSocketService {
     this.subscriptions.clear();
     this.pendingSubscriptions.clear();
     this.callbacks.clear();
+    this.connectListeners.clear();
     if (this.client) {
       this.client.deactivate();
       this.client = null;

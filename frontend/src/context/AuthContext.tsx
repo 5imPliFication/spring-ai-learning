@@ -3,6 +3,7 @@ import type { User, AuthResponse } from '../types';
 import { authApi, userApi } from '../services/api';
 import { wsService } from '../services/websocket';
 import { resetPresence } from '../services/presence';
+import { callManager } from '../services/callManager';
 import {
   broadcastLogout,
   clearLegacyStorage,
@@ -44,6 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearLocalSession = useCallback(() => {
     setSession(null);
     setUser(null);
+    callManager.reset();
     wsService.disconnect();
     resetPresence();
   }, []);

@@ -24,6 +24,7 @@ public class JwtWebSocketAuthInterceptor implements ChannelInterceptor {
     private static final String ROOM_TOPIC_PREFIX = "/topic/room/";
     private static final String CHAT_DESTINATION_PREFIX = "/app/chat/";
     private static final String READ_DESTINATION_PREFIX = "/app/read/";
+    private static final String CALL_DESTINATION_PREFIX = "/app/call/";
     private static final String BROKER_QUEUE_PREFIX = "/queue/";
 
     private final JwtUtil jwtUtil;
@@ -117,6 +118,7 @@ public class JwtWebSocketAuthInterceptor implements ChannelInterceptor {
         String prefix = destination == null ? null
                 : destination.startsWith(CHAT_DESTINATION_PREFIX) ? CHAT_DESTINATION_PREFIX
                 : destination.startsWith(READ_DESTINATION_PREFIX) ? READ_DESTINATION_PREFIX
+                : destination.startsWith(CALL_DESTINATION_PREFIX) ? CALL_DESTINATION_PREFIX
                 : null;
         if (prefix != null) {
             String roomId = destination.substring(prefix.length()).split("/")[0];

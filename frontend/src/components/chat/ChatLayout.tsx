@@ -26,6 +26,9 @@ import {
 import { createReadReporter } from './readReporter';
 import { applyPresenceEvent, seedPresence, type PresenceEventPayload } from '../../services/presence';
 import { Toast, type ToastData } from '../common/Toast';
+import { callManager } from '../../services/callManager';
+import { CallPanel } from '../call/CallPanel';
+import { IncomingCall } from '../call/IncomingCall';
 
 export const ChatLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -144,6 +147,13 @@ export const ChatLayout: React.FC = () => {
     if (!currentUser?.id) return;
     return wsService.subscribeToUserNotices((notice) => showToast(notice.message));
   }, [currentUser?.id, showToast]);
+
+  // Voice calls: who's in which call, rings, and notices like "call is full". The call itself outlives this view.
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    callManager.init(currentUser.id);
+  }, [currentUser?.id]);
+  useEffect(() => callManager.onNotice(showToast), [showToast]);
 
   // Friends' presence (room members' presence arrives on the room topic below).
   useEffect(() => {
@@ -404,6 +414,7 @@ export const ChatLayout: React.FC = () => {
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col h-full min-w-0 bg-slate-950">
         <Toast toast={toast} onDismiss={dismissToast} />
+        <IncomingCall onAnswered={handleSelectRoom} />
         {viewingUserId ? (
           <UserProfileCard userId={viewingUserId} onClose={() => setViewingUserId(null)} />
         ) : activeRoom ? (
@@ -417,6 +428,14 @@ export const ChatLayout: React.FC = () => {
               isAiTyping={isAiTyping}
               onToggleSidebar={() => setIsMobileSidebarOpen(true)}
               onOpenSettings={() => setIsSettingsModalOpen(true)}
+            />
+            <CallPanel
+              roomId={activeRoom.id}
+              currentUserId={currentUser.id}
+              members={roomMembers}
+              peerName={activeRoom.type === 'DIRECT'
+                ? roomMembers.find((m) => m.userId !== currentUser.id)?.displayName ?? activeRoom.name
+                : undefined}
             />
             <MessageFeed
               messages={messages}

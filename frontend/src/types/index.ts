@@ -225,3 +225,28 @@ export interface AppError {
   title: string;
   message: string;
 }
+
+/** Someone in a voice call. */
+export interface CallParticipant {
+  userId: string;
+  displayName: string;
+  muted: boolean;
+}
+
+/** /user/queue/calls: see CallEvent.java for what each type means. */
+export interface CallEvent {
+  type: 'STATE' | 'RING' | 'DECLINED' | 'TAKEN_OVER' | 'FULL';
+  roomId: string;
+  participants?: CallParticipant[];
+  fromUserId?: string;
+  fromName?: string;
+  clientId?: string;
+}
+
+/** /user/queue/call-signal: WebRTC setup from another participant. */
+export interface CallSignal {
+  roomId: string;
+  from: string;
+  kind: 'offer' | 'answer' | 'ice';
+  data: any;
+}

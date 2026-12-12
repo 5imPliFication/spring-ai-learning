@@ -2,6 +2,7 @@ import React from 'react';
 import { Hash, Sparkles, Menu, Settings, Lock, EyeOff } from 'lucide-react';
 import type { Room } from '../../types';
 import { presenceLabel, usePresence } from '../../services/presence';
+import { CallButton } from '../call/CallButton';
 
 interface ChatHeaderProps {
   room: Room | null;
@@ -59,6 +60,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             Azura is replying
           </span>
         )}
+        <CallButton roomId={room.id} direct={room.type === 'DIRECT'} />
         {onOpenSettings && (
           <button onClick={onOpenSettings} title="Room settings" aria-label="Room settings"
             className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800">

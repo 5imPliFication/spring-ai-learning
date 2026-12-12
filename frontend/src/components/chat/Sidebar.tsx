@@ -5,9 +5,11 @@ import { Avatar } from '../ui/Avatar';
 import { presenceLabel, seedPresence, usePresence } from '../../services/presence';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { FriendContextMenu } from '../friends/FriendContextMenu';
+import { useCall } from '../../services/callManager';
+import { CallDock } from '../call/CallDock';
 import {
   Hash, Plus, LogOut, Search, X, Users, ShieldAlert, Lock, Compass,
-  EyeOff, AtSign, BellOff, BellRing,
+  EyeOff, AtSign, BellOff, BellRing, Volume2,
 } from 'lucide-react';
 
 const ICON_BTN = 'p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800';
@@ -146,6 +148,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
+  const { calls, active: activeCall } = useCall();
+  const callRoom = activeCall ? rooms.find((r) => r.id === activeCall.roomId) : undefined;
+
   const filteredRooms = rooms
     .filter((r) => r.type !== 'DIRECT')
     .filter((r) => r.name.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -275,6 +280,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {room.isPrivate ? <EyeOff className="w-3.5 h-3.5" /> : room.isProtected ? <Lock className="w-3.5 h-3.5" /> : <Hash className="w-3.5 h-3.5" />}
                     </span>
                     <span className={`truncate flex-1 ${isMuted && !isActive ? 'opacity-60' : ''}`}>{room.name}</span>
+                    {(calls[room.id]?.length ?? 0) > 0 && (
+                      <span
+                        className="flex items-center gap-0.5 text-[11px] text-emerald-300 shrink-0"
+                        title={`In the call: ${calls[room.id].map((p) => p.displayName).join(', ')}`}
+                        aria-label={`${calls[room.id].length} in the call`}
+                      >
+                        <Volume2 className="w-3 h-3" />
+                        {calls[room.id].length}
+                      </span>
+                    )}
                     {isMuted && !isActive && <BellOff className="w-3 h-3 text-slate-500 shrink-0" aria-label="Muted" />}
                     {showBadge && (
                       <span
@@ -321,6 +336,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </ul>
         )}
       </div>
+
+      <CallDock
+        roomName={callRoom ? (callRoom.type === 'DIRECT' ? callRoom.name : `#${callRoom.name}`) : undefined}
+        onOpenRoom={onSelectRoom}
+      />
 
       {/* You: profile and sign out, where people look for them */}
       <div className="p-2 border-t border-slate-800 flex items-center gap-1">

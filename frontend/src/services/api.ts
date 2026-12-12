@@ -17,6 +17,7 @@ import type {
   PresignedUploadResponse,
   CalendarActionCard,
   ReadState,
+  CallParticipant,
 } from '../types';
 import { API_BASE_URL } from './config';
 import { authHttp, ensureFreshAccessToken, getAccessToken, refreshSession, setSession } from './session';
@@ -381,5 +382,18 @@ export const adminApi = {
 
   deleteMessage: async (messageId: number, hard = false): Promise<void> => {
     await apiClient.delete(`/admin/messages/${messageId}?hard=${hard}`);
+  },
+};
+
+export const callApi = {
+  /** Calls going on in my rooms: roomId → who's in it. */
+  getActive: async (): Promise<Record<string, CallParticipant[]>> => {
+    const res = await apiClient.get<Record<string, CallParticipant[]>>('/calls');
+    return res.data;
+  },
+  /** STUN/TURN for RTCPeerConnection. TURN credentials expire, so fetch per call. */
+  getIceServers: async (): Promise<RTCIceServer[]> => {
+    const res = await apiClient.get<{ iceServers: RTCIceServer[] }>('/calls/ice-servers');
+    return res.data.iceServers;
   },
 };

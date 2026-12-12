@@ -5,3 +5,4 @@ frontend/.env
 
 # Monitoring stack secrets
 ops/monitoring/.env
+ops/turn/.env
